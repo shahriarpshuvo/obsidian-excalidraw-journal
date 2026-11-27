@@ -3,7 +3,6 @@ export type PaperKind = "plain" | "ruled" | "dotted" | "grid";
 export type ViewMode = "paged" | "scroll";
 
 export interface NotebookSettings {
-  folder: string;
   pageWidth: number;
   pageHeight: number;
   gap: number;

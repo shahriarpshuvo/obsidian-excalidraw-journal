@@ -1,6 +1,5 @@
 import type { TFile, WorkspaceLeaf } from "obsidian";
 import { NOTEBOOK_FRONTMATTER_KEY } from "../types";
-import type { NotebookSettings } from "../types";
 
 const fileNameLimit = 120;
 const headLimit = 400;
@@ -14,7 +13,7 @@ export interface FileVault {
 
 export interface FileDeps {
   app?: { vault: FileVault };
-  window?: Pick<Window, "ExcalidrawAutomate">;
+  window?: Pick<Window, "ExcalidrawAutomate" | "document">;
 }
 
 type AutomationClass = new (plugin: unknown) => ExcalidrawAutomate;
@@ -83,14 +82,21 @@ function normalizeFolder(folder: string): string {
     .join("/");
 }
 
+export function notebookTheme(bodyClass: string): "light" | "dark" {
+  return /(?:^|\s)theme-dark(?:\s|$)/.test(bodyClass) ? "dark" : "light";
+}
+
+export function newNotebookName(now = new Date()): string {
+  const pad = (value: number): string => String(value).padStart(2, "0");
+  const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const time = `${pad(now.getHours())}.${pad(now.getMinutes())}.${pad(now.getSeconds())}`;
+  return `Notebook ${date} ${time}`;
+}
+
 export function notebookPath(folder: string, title: string): string {
   const name = `${notebookFileName(title)}${drawingExtension}`;
   const normalized = normalizeFolder(folder);
   return normalized === "" ? name : `${normalized}/${name}`;
-}
-
-export function notebookExists(vault: FileVault, folder: string, title: string): boolean {
-  return vault.getAbstractFileByPath(notebookPath(folder, title)) !== null;
 }
 
 function availablePath(vault: FileVault, path: string): string {
@@ -103,10 +109,9 @@ function availablePath(vault: FileVault, path: string): string {
   }
 }
 
-function newWorkbench(
-  plugin: unknown,
-  win: Pick<Window, "ExcalidrawAutomate"> = window,
-): ExcalidrawAutomate {
+type ScriptWindow = Pick<Window, "ExcalidrawAutomate" | "document">;
+
+function newWorkbench(plugin: unknown, win: ScriptWindow = window): ExcalidrawAutomate {
   const Maker = (
     win.ExcalidrawAutomate as unknown as {
       constructor: AutomationClass;
@@ -118,18 +123,22 @@ function newWorkbench(
 // eslint-disable-next-line max-params
 export async function createNotebook(
   ea: ExcalidrawAutomate,
-  settings: NotebookSettings,
+  folder: string,
   title: string,
   fill: (maker: ExcalidrawAutomate) => Promise<void>,
   deps: FileDeps = {},
 ): Promise<TFile> {
   const vault = vaultOf(deps);
-  const folder = normalizeFolder(settings.folder);
-  if (folder !== "") {
-    await ea.checkAndCreateFolder(folder);
+  const target = normalizeFolder(folder);
+  if (target !== "") {
+    await ea.checkAndCreateFolder(target);
   }
-  const path = availablePath(vault, notebookPath(folder, title));
-  const maker = newWorkbench(ea.plugin, deps.window);
+  const path = availablePath(vault, notebookPath(target, title));
+  const host = deps.window ?? window;
+  const maker = newWorkbench(ea.plugin, host);
+  if (maker.canvas) {
+    maker.canvas.theme = notebookTheme(host.document.body.className);
+  }
   try {
     await fill(maker);
     await (maker.create as unknown as CreateWithExactPath)({

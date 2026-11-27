@@ -23,7 +23,7 @@ export const NOTEBOOK_UI_STYLES = `
 }
 
 .exn-page-bar {
-  --exn-bar-button: var(--input-height);
+  --exn-bar-button: calc(var(--input-height) - var(--size-2-2));
   --exn-bar-bottom: calc(var(--input-height) + var(--size-4-4));
   --exn-bar-start: 0px;
   --exn-bar-end: 0px;
@@ -447,11 +447,7 @@ export const NOTEBOOK_UI_STYLES = `
 
 @container exn-root (max-width: 479px) {
   .exn-page-bar {
-    --exn-bar-button: var(--size-4-12);
-  }
-
-  .exn-split .exn-split-chevron {
-    width: calc(var(--size-4-8) + var(--size-4-3));
+    --exn-bar-button: calc(var(--size-4-12) - var(--size-2-2));
   }
 
   .exn-thumbs {

@@ -6,16 +6,12 @@ import {
   parseNumber,
   parseSettings,
   settingsValues,
-  validateFolder,
   validateRange,
   validateSettings,
 } from "./settingsValidation";
 import type { SettingsFormValues } from "./settingsValidation";
 
-const EMPTY_SEGMENT = ["Notes/", "/Sub"].join("");
-
 const valid: SettingsFormValues = {
-  folder: "Excalidraw/Notebooks",
   pageWidth: "794",
   pageHeight: "1123",
   gap: "40",
@@ -31,25 +27,6 @@ const values = (patch: Partial<SettingsFormValues>): SettingsFormValues => ({
 
 void test("a valid form has no errors", () => {
   assert.deepEqual(validateSettings(valid), {});
-});
-
-void test("the folder is required, vault relative and uses vault safe names", () => {
-  assert.equal(validateFolder(" Notes/Drawings "), null);
-  assert.equal(validateFolder("   "), "Enter a folder.");
-  assert.equal(validateFolder("/Notes"), "Use a folder inside the vault, without a leading slash.");
-  assert.ok(validateFolder('My"Notes'));
-  assert.ok(validateFolder("a:b"));
-  assert.ok(validateFolder("a|b"));
-  assert.ok(validateFolder("a\nb"));
-  assert.ok(validateFolder(EMPTY_SEGMENT));
-  assert.ok(validateFolder("Notes/"));
-});
-
-void test("the folder rules are reported under the folder key", () => {
-  assert.deepEqual(validateSettings(values({ folder: "" })), { folder: "Enter a folder." });
-  assert.deepEqual(validateSettings(values({ folder: "/Notes" })), {
-    folder: "Use a folder inside the vault, without a leading slash.",
-  });
 });
 
 void test("page sizes accept whole numbers inside the model range only", () => {
@@ -83,7 +60,6 @@ void test("reading returns numbers and the selected enum values", () => {
     values({ showThumbnails: true, viewMode: "scroll", paper: "grid" }),
   );
   assert.deepEqual(settings, {
-    folder: "Excalidraw/Notebooks",
     pageWidth: 794,
     pageHeight: 1123,
     gap: 40,

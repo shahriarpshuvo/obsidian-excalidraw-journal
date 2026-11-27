@@ -108,7 +108,6 @@ function shifted(elements: readonly ElementLike[], shifts: readonly Shift[]): El
 
 void test("defaultSettings returns the documented notebook defaults", () => {
   assert.deepEqual(defaultSettings(), {
-    folder: "Excalidraw/Notebooks",
     pageWidth: 794,
     pageHeight: 1123,
     gap: 40,
@@ -123,10 +122,6 @@ void test("normalizeSettings fills in defaults", () => {
   assert.deepEqual(normalizeSettings({}), defaultSettings());
   assert.deepEqual(normalizeSettings(garbage(null)), defaultSettings());
   assert.deepEqual(normalizeSettings(garbage("junk")), defaultSettings());
-  assert.deepEqual(normalizeSettings({ folder: "Books/Sketches" }), {
-    ...defaultSettings(),
-    folder: "Books/Sketches",
-  });
 });
 
 void test("normalizeSettings clamps page sizes and the gap to the exported limits", () => {
@@ -147,7 +142,6 @@ void test("normalizeSettings clamps page sizes and the gap to the exported limit
 void test("normalizeSettings replaces invalid values with defaults", () => {
   const repaired = normalizeSettings(
     garbage({
-      folder: "   ",
       pageWidth: "wide",
       pageHeight: Number.NaN,
       gap: Number.POSITIVE_INFINITY,
@@ -159,16 +153,14 @@ void test("normalizeSettings replaces invalid values with defaults", () => {
   assert.deepEqual(repaired, defaultSettings());
 });
 
-void test("normalizeSettings keeps valid values and trims the folder", () => {
+void test("normalizeSettings keeps valid values", () => {
   const kept = normalizeSettings({
-    folder: "  Notes/Ink  ",
     paper: "dotted",
     viewMode: "scroll",
     showThumbnails: true,
   });
   assert.deepEqual(kept, {
     ...defaultSettings(),
-    folder: "Notes/Ink",
     paper: "dotted",
     viewMode: "scroll",
     showThumbnails: true,
@@ -613,7 +605,10 @@ void test("pages without a usable origin fall back to the default paper", () => 
     pageFrame("p2", 1163, { customData: origin(1, "chart") }),
     pageFrame("p3", 2326, { customData: { [PAGE_MARK]: true, [PAGE_SEQ_MARK]: 4 } }),
   ]);
-  assert.deepEqual(created.map((page) => pageOrigin(page)), [null, null, null]);
+  assert.deepEqual(
+    created.map((page) => pageOrigin(page)),
+    [null, null, null],
+  );
   assert.equal(rememberedPaper(created, "plain"), "plain");
   assert.equal(nextPageSeq(created), 5);
   assert.equal(nextPageSeq([]), 1);

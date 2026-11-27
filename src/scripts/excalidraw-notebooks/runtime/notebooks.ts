@@ -1,35 +1,39 @@
-import type { Menu, TFile } from "obsidian";
-import { normalizeSettings, pageFrameName, paperLabel } from "../model/notebook";
-import type { NotebookSettings, PaperKind } from "../types";
+import type { EventRef, Menu, MenuItem, TAbstractFile, TFile } from "obsidian";
+import { isPageFrame, normalizeSettings, pageFrameName } from "../model/notebook";
+import { NOTEBOOK_FRONTMATTER_KEY } from "../types";
+import type { NotebookSettings } from "../types";
 import { NotebookController } from "./controller";
 import type { ControllerHost } from "./controller";
-import { openSettingsDialog, openTextDialog, pickPdf } from "./dialogs";
-import { createNotebook, isNotebookFile, notebookExists, openInNewTab } from "./files";
-import type { FileVault } from "./files";
-import { addPageFrame } from "./io";
+import { openConfirm, openSettingsDialog, openTextDialog, pickPdf } from "./dialogs";
+import { contentBounds, unwrapPages, wrapIntoPage, wrapPage } from "./convert";
+import { createNotebook, isNotebookFile, newNotebookName, openInNewTab } from "./files";
+import { addPageFrame, liveElements } from "./io";
 import {
   clearFileOpenHook,
   commandRegistry,
   delay,
   liveView,
+  newEa,
+  placeAfterNewNote,
+  releaseViewport,
   pluginInternals,
-  submenuOf,
+  viewLocked,
 } from "./internal";
 import type { NotebookView } from "./internal";
+import { fillMenu, moreMenu, PAPER_NAMES, pageTypeMenu } from "./menus";
 import { parsePageRange } from "./pageRange";
 import { readPdfPages } from "./pdf";
 import { loadSettings, saveSettings } from "./settings";
 
 const COMMAND_PREFIX = "exn-";
 const MOUNT_TIMEOUT = 6000;
-const PAPER_LABELS: ReadonlyArray<readonly [string, PaperKind]> = [
-  ["Plain", "plain"],
-  ["Ruled", "ruled"],
-  ["Dotted", "dotted"],
-  ["Grid", "grid"],
-];
+const SCENE_TIMEOUT = 8000;
+const POLL_DELAY = 100;
+const DRAWING_PATH = /\.excalidraw\.md$/i;
 
 type Command = readonly [id: string, name: string, callback: () => void];
+type Launch = (task: () => Promise<void>) => () => void;
+type OnActive = (task: (controller: NotebookController) => Promise<void>) => () => void;
 
 const describeError = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -43,17 +47,62 @@ const rangePlaceholder = (count: number): string => {
   return `All ${count} pages, or for example ${example}`;
 };
 
-const notebookNameError = (vault: FileVault, folder: string, text: string): string | null => {
-  if (text.trim() === "") {
-    return "Enter a name for the notebook.";
+const parentFolder = (path: string): string => {
+  const cut = path.lastIndexOf("/");
+  return cut < 0 ? "" : path.slice(0, cut);
+};
+
+const markedAsNotebook = (cache: { frontmatter?: Record<string, unknown> } | null): boolean => {
+  const value = cache?.frontmatter?.[NOTEBOOK_FRONTMATTER_KEY];
+  return value === true || value === "true";
+};
+
+const commandsFor = (app: NotebookApp, launch: Launch, onActive: OnActive): Command[] => [
+  ["new-notebook", "Notebooks: New notebook", launch(() => app.newNotebook())],
+  ["add-page", "Notebooks: Add page after this page", onActive((c) => c.addPage())],
+  ["delete-page", "Notebooks: Delete this page", onActive((c) => c.deletePage())],
+  ["previous-page", "Notebooks: Previous page", onActive((c) => c.step(-1))],
+  ["next-page", "Notebooks: Next page", onActive((c) => c.step(1))],
+  ["go-to-page", "Notebooks: Go to page", onActive((c) => app.goToPage(c))],
+  [
+    "toggle-view-mode",
+    "Notebooks: Toggle paged or scrolling view",
+    launch(() => app.toggleViewMode()),
+  ],
+  ["toggle-thumbnails", "Notebooks: Toggle page thumbnails", launch(() => app.toggleThumbnails())],
+  ["change-paper", "Notebooks: Change paper of this page", onActive((c) => app.changePaper(c))],
+  ["import-pdf", "Notebooks: Import PDF pages", onActive((c) => app.importPdf(c))],
+  [
+    "turn-into-notebook",
+    "Notebooks: Turn this drawing into a notebook",
+    () => app.turnActiveIntoNotebook(),
+  ],
+  [
+    "turn-into-drawing",
+    "Notebooks: Turn this notebook into a drawing",
+    onActive((c) => app.switchType(c.file)),
+  ],
+  ["settings", "Notebooks: Open settings", () => app.openSettings()],
+];
+
+const sceneReady = (view: NotebookView): boolean => {
+  const live = liveView(view);
+  return live._loaded === true && Boolean(live.excalidrawAPI);
+};
+
+const sceneHasPage = (view: NotebookView): boolean => {
+  const api = liveView(view).excalidrawAPI;
+  if (!api) {
+    return false;
   }
-  return notebookExists(vault, folder, text) ? "A notebook with this name already exists." : null;
+  return api.getSceneElements().some((element) => !element.isDeleted && isPageFrame(element));
 };
 
 export class NotebookApp implements ControllerHost {
   private settingsValue: NotebookSettings;
   private readonly controllers = new Map<NotebookView, NotebookController>();
   private readonly pending = new Map<NotebookView, TFile>();
+  private fileMenu: EventRef | null = null;
   private disposed = false;
 
   private readonly fileOpenHook = async (data: {
@@ -77,6 +126,9 @@ export class NotebookApp implements ControllerHost {
   async start(): Promise<void> {
     this.gea.onFileOpenHook = this.fileOpenHook;
     this.registerCommands();
+    this.fileMenu = this.gea.plugin.app.workspace.on("file-menu", (menu, file) =>
+      this.addFileMenuItems(menu, file),
+    );
     for (const leaf of this.gea.plugin.app.workspace.getLeavesOfType("excalidraw")) {
       const view = leaf.view as unknown as NotebookView;
       const file = liveView(view).file;
@@ -90,6 +142,10 @@ export class NotebookApp implements ControllerHost {
     this.disposed = true;
     if (this.gea.onFileOpenHook === this.fileOpenHook) {
       clearFileOpenHook(this.gea);
+    }
+    if (this.fileMenu) {
+      this.gea.plugin.app.workspace.offref(this.fileMenu);
+      this.fileMenu = null;
     }
     for (const controller of [...this.controllers.values()]) {
       controller.dispose(false);
@@ -157,10 +213,7 @@ export class NotebookApp implements ControllerHost {
   }
 
   private commandTable(): Command[] {
-    const launch = (task: () => Promise<void>) => (): void => {
-      void task();
-    };
-    const onActive = (task: (controller: NotebookController) => Promise<void>) => (): void => {
+    const onActive: OnActive = (task) => (): void => {
       const controller = this.active();
       if (!controller) {
         new this.gea.obsidian.Notice("Open a notebook first, then run the command again.");
@@ -168,31 +221,10 @@ export class NotebookApp implements ControllerHost {
       }
       void task(controller);
     };
-    return [
-      ["new-notebook", "Notebooks: New notebook", launch(() => this.newNotebook())],
-      ["add-page", "Notebooks: Add page after this page", onActive((c) => c.addPage())],
-      ["delete-page", "Notebooks: Delete this page", onActive((c) => c.deletePage())],
-      ["previous-page", "Notebooks: Previous page", onActive((c) => c.step(-1))],
-      ["next-page", "Notebooks: Next page", onActive((c) => c.step(1))],
-      ["go-to-page", "Notebooks: Go to page", onActive((c) => this.goToPage(c))],
-      [
-        "toggle-view-mode",
-        "Notebooks: Toggle paged or scrolling view",
-        launch(() => this.toggleViewMode()),
-      ],
-      [
-        "toggle-thumbnails",
-        "Notebooks: Toggle page thumbnails",
-        launch(() => this.toggleThumbnails()),
-      ],
-      [
-        "change-paper",
-        "Notebooks: Change paper of this page",
-        onActive((c) => this.changePaper(c)),
-      ],
-      ["import-pdf", "Notebooks: Import PDF pages", onActive((c) => this.importPdf(c))],
-      ["settings", "Notebooks: Open settings", () => this.openSettings()],
-    ];
+    const launch: Launch = (task) => (): void => {
+      void task();
+    };
+    return commandsFor(this, launch, onActive);
   }
 
   async toggleViewMode(): Promise<void> {
@@ -230,29 +262,41 @@ export class NotebookApp implements ControllerHost {
 
   openMenu(controller: NotebookController, anchor: HTMLElement): void {
     this.showMenu(anchor, "center", (menu) => {
-      this.addPageItems(menu, controller);
-      menu.addSeparator();
-      this.addViewItems(menu);
+      fillMenu(
+        menu,
+        moreMenu(controller.pageNumber, {
+          goToPage: () => {
+            void this.goToPage(controller);
+          },
+          importPdf: () => {
+            void this.importPdf(controller);
+          },
+          setPaper: (kind) => {
+            void controller.setPaper(kind);
+          },
+          deletePage: () => {
+            void controller.deletePage();
+          },
+          turnIntoDrawing: () => {
+            void this.switchType(controller.file);
+          },
+          openSettings: () => this.openSettings(),
+        }),
+      );
     });
   }
 
   openPageTypeMenu(controller: NotebookController, anchor: HTMLElement): void {
-    const current = controller.paperToAdd();
     this.showMenu(anchor, "start", (menu) => {
-      for (const [label, kind] of PAPER_LABELS) {
-        menu.addItem((item) => {
-          item
-            .setTitle(`Add ${label.toLowerCase()} page`)
-            .setChecked(kind === current)
-            .onClick(() => {
-              void controller.addPageWith(kind);
-            });
-        });
-      }
-      menu.addSeparator();
-      menu.addItem((item) =>
-        item.setTitle("Import PDF pages").onClick(() => {
-          void this.importPdf(controller);
+      fillMenu(
+        menu,
+        pageTypeMenu(controller.paperToAdd(), {
+          addPage: (kind) => {
+            void controller.addPageWith(kind);
+          },
+          importPdf: () => {
+            void this.importPdf(controller);
+          },
         }),
       );
     });
@@ -274,68 +318,6 @@ export class NotebookApp implements ControllerHost {
       build(menu);
       menu.showAtPosition({ x, y: rect.top - 8 });
     }, 0);
-  }
-
-  private addItem(menu: Menu, icon: string, title: string, run: () => void): void {
-    menu.addItem((item) => {
-      item.setIcon(icon).setTitle(title).onClick(run);
-    });
-  }
-
-  private addPageItems(menu: Menu, controller: NotebookController): void {
-    this.addItem(menu, "file-digit", "Go to page", () => {
-      void this.goToPage(controller);
-    });
-    this.addItem(
-      menu,
-      "plus",
-      `Add ${paperLabel(controller.paperToAdd()).toLowerCase()} page after this page`,
-      () => {
-        void controller.addPage();
-      },
-    );
-    this.addItem(menu, "file-up", "Import PDF pages", () => {
-      void this.importPdf(controller);
-    });
-    menu.addSeparator();
-    menu.addItem((item) => {
-      item.setIcon("sticky-note").setTitle("Change paper of this page");
-      const submenu = submenuOf(item);
-      submenu.setUseNativeMenu(false);
-      for (const [label, kind] of PAPER_LABELS) {
-        submenu.addItem((paper) =>
-          paper.setTitle(label).onClick(() => {
-            void controller.setPaper(kind);
-          }),
-        );
-      }
-    });
-    menu.addSeparator();
-    this.addItem(menu, "trash-2", `Delete page ${controller.pageNumber}`, () => {
-      void controller.deletePage();
-    });
-  }
-
-  private addViewItems(menu: Menu): void {
-    const paged = this.settingsValue.viewMode === "paged";
-    this.addItem(
-      menu,
-      paged ? "gallery-vertical" : "book-open",
-      paged ? "Switch to scrolling view" : "Switch to paged view",
-      () => {
-        void this.toggleViewMode();
-      },
-    );
-    const shown = this.settingsValue.showThumbnails;
-    this.addItem(
-      menu,
-      "panel-left",
-      shown ? "Hide page thumbnails" : "Show page thumbnails",
-      () => {
-        void this.toggleThumbnails();
-      },
-    );
-    this.addItem(menu, "settings", "Notebooks settings", () => this.openSettings());
   }
 
   async goToPage(controller: NotebookController): Promise<void> {
@@ -360,8 +342,8 @@ export class NotebookApp implements ControllerHost {
 
   async changePaper(controller: NotebookController): Promise<void> {
     const kind = await this.utils.suggester(
-      PAPER_LABELS.map(([label]) => label),
-      PAPER_LABELS.map(([, paper]) => paper),
+      PAPER_NAMES.map(([label]) => label),
+      PAPER_NAMES.map(([, paper]) => paper),
       "Paper for this page",
     );
     if (kind) {
@@ -390,21 +372,12 @@ export class NotebookApp implements ControllerHost {
     await controller.importPdf(file, parsePageRange(range, count).pages);
   }
 
-  async newNotebook(): Promise<void> {
+  async newNotebook(folder: string | null = null): Promise<void> {
     const ob = this.gea.obsidian;
     const settings = this.settingsValue;
-    const title = await openTextDialog(ob, {
-      title: "New notebook",
-      label: "Notebook name",
-      value: "Notebook",
-      submitLabel: "Create",
-      validate: (text) => notebookNameError(this.gea.plugin.app.vault, settings.folder, text),
-    });
-    if (title === null) {
-      return;
-    }
+    const target = folder ?? pluginInternals(this.gea).settings.folder ?? "";
     try {
-      const file = await createNotebook(this.gea, settings, title, async (maker) => {
+      const file = await createNotebook(this.gea, target, newNotebookName(), async (maker) => {
         addPageFrame(
           maker,
           {
@@ -426,6 +399,186 @@ export class NotebookApp implements ControllerHost {
     } catch (error) {
       new ob.Notice(`Excalidraw Notebooks: ${describeError(error)}`, 6000);
     }
+  }
+
+  private addFileMenuItems(menu: Menu, file: TAbstractFile | null): void {
+    const ob = this.gea.obsidian;
+    const folder =
+      file instanceof ob.TFolder
+        ? file.path
+        : file instanceof ob.TFile
+          ? parentFolder(file.path)
+          : null;
+    let create: MenuItem | undefined;
+    menu.addItem((item) => {
+      create = item;
+      item
+        .setSection("action-primary")
+        .setTitle("New notebook")
+        .setIcon("notebook")
+        .onClick(() => {
+          void this.newNotebook(folder);
+        });
+    });
+    if (create) {
+      placeAfterNewNote(menu, create);
+    }
+    if (file instanceof ob.TFile && DRAWING_PATH.test(file.path)) {
+      const notebook = markedAsNotebook(this.gea.plugin.app.metadataCache.getFileCache(file));
+      menu.addItem((item) =>
+        item.setTitle(notebook ? "Turn into a drawing" : "Turn into a notebook").onClick(() => {
+          void this.switchType(file);
+        }),
+      );
+    }
+  }
+
+  turnActiveIntoNotebook(): void {
+    if (this.active()) {
+      new this.gea.obsidian.Notice("This drawing is already a notebook.");
+      return;
+    }
+    const view = this.gea.plugin.app.workspace.activeLeaf?.view as NotebookView | undefined;
+    const live = view ? liveView(view) : null;
+    const file = live?.getViewType?.() === "excalidraw" ? live.file : null;
+    if (!file) {
+      new this.gea.obsidian.Notice("Open a drawing first, then run the command again.");
+      return;
+    }
+    void this.switchType(file);
+  }
+
+  async switchType(file: TFile): Promise<void> {
+    try {
+      if (await isNotebookFile(file)) {
+        await this.notebookToDrawing(file);
+      } else {
+        await this.drawingToNotebook(file);
+      }
+    } catch (error) {
+      new this.gea.obsidian.Notice(`Excalidraw Notebooks: ${describeError(error)}`, 6000);
+    }
+  }
+
+  private async drawingToNotebook(file: TFile): Promise<void> {
+    const view = await this.openDrawing(file);
+    if (!view || this.controllers.has(view)) {
+      return;
+    }
+    const ready = await this.waitFor(() => sceneReady(view));
+    if (!ready) {
+      throw new Error("The drawing did not finish opening.");
+    }
+    const settings = this.settingsValue;
+    const ea = newEa(this.gea, view);
+    try {
+      const elements = liveElements(ea);
+      const page = { width: settings.pageWidth, height: settings.pageHeight };
+      await wrapIntoPage(ea, elements, wrapPage(contentBounds(elements), page), settings.paper);
+    } finally {
+      ea.destroy();
+    }
+    await this.saveView(view);
+    await this.markNotebook(file, true);
+    await this.waitFor(async () => {
+      const cache = this.gea.plugin.app.metadataCache.getFileCache(file);
+      return markedAsNotebook(cache) && this.sceneSettled(view) && sceneHasPage(view);
+    });
+    await this.attach(view, file);
+  }
+
+  private async notebookToDrawing(file: TFile): Promise<void> {
+    const view = await this.openDrawing(file);
+    if (!view) {
+      return;
+    }
+    const controller = await this.waitFor(() => this.controllers.get(view));
+    if (!controller) {
+      throw new Error("The notebook did not finish opening.");
+    }
+    const ok = await openConfirm(this.gea.obsidian, {
+      title: "Turn this notebook into a drawing?",
+      message:
+        "The pages and their paper will be removed. Everything drawn on them stays where it is. You can turn it back into a notebook later.",
+      actionLabel: "Turn into drawing",
+    });
+    if (!ok) {
+      return;
+    }
+    const parts = controller.pageParts();
+    this.release(view);
+    const ea = newEa(this.gea, view);
+    try {
+      await unwrapPages(ea, parts);
+    } finally {
+      ea.destroy();
+    }
+    await this.saveView(view);
+    await this.markNotebook(file, false);
+    await this.waitFor(async () => {
+      const cache = this.gea.plugin.app.metadataCache.getFileCache(file);
+      if (markedAsNotebook(cache) || !this.sceneSettled(view)) {
+        return false;
+      }
+      if (viewLocked(view)) {
+        releaseViewport(liveView(view).excalidrawAPI);
+        return false;
+      }
+      return true;
+    });
+  }
+
+  private release(view: NotebookView): void {
+    const controller = this.controllers.get(view);
+    if (controller) {
+      this.controllers.delete(view);
+      controller.dispose();
+    }
+  }
+
+  private async openDrawing(file: TFile): Promise<NotebookView | null> {
+    const workspace = this.gea.plugin.app.workspace;
+    const open = workspace
+      .getLeavesOfType("excalidraw")
+      .find((leaf) => liveView(leaf.view as unknown as NotebookView).file === file);
+    const leaf = open ?? workspace.getLeaf("tab");
+    if (!open) {
+      await leaf.openFile(file);
+    }
+    const view = leaf.view as unknown as NotebookView;
+    return liveView(view).file === file ? view : null;
+  }
+
+  private sceneSettled(view: NotebookView): boolean {
+    const live = liveView(view);
+    return sceneReady(view) && live.isDirty?.() !== true && live.isPersistenceBusy?.() !== true;
+  }
+
+  private async saveView(view: NotebookView): Promise<void> {
+    await liveView(view).save?.();
+    await this.waitFor(() => this.sceneSettled(view));
+  }
+
+  private async markNotebook(file: TFile, notebook: boolean): Promise<void> {
+    await this.gea.plugin.app.fileManager.processFrontMatter(file, (frontmatter) => {
+      if (notebook) {
+        frontmatter[NOTEBOOK_FRONTMATTER_KEY] = true;
+      } else {
+        delete frontmatter[NOTEBOOK_FRONTMATTER_KEY];
+      }
+    });
+  }
+
+  private async waitFor<T>(probe: () => T | Promise<T>): Promise<T | null> {
+    const deadline = Date.now() + SCENE_TIMEOUT;
+    while (Date.now() < deadline) {
+      const found = await probe();
+      if (found) {
+        return found;
+      }
+      await delay(POLL_DELAY);
+    }
+    return null;
   }
 
   private async waitForController(view: NotebookView): Promise<NotebookController | null> {

@@ -1,11 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  PAGE_MARK,
-  PAGE_PAPER_MARK,
-  PAGE_SEQ_MARK,
-  PAPER_MARK,
-} from "../types";
+import { PAGE_MARK, PAGE_PAPER_MARK, PAGE_SEQ_MARK, PAPER_MARK } from "../types";
 import type { FrameSpec, Shift } from "../types";
 import {
   addPageFrame,
@@ -319,13 +314,12 @@ void test("addPageFrame records the paper and creation order when given an origi
 void test("addPaperElement adds a locked, marked paper image that fills its page frame", async () => {
   const fake = new FakeAutomation();
   const page: FrameSpec = { ...spec, x: 1231, name: "Page 2" };
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
-  const url = `data:image/svg+xml;base64,${btoa(svg)}`;
-  const id = await addPaperElement(asAutomation(fake), "page-2", page, svg);
+  const source = "Excalidraw/Notebook paper/dotted-1191x1684.svg";
+  const id = await addPaperElement(asAutomation(fake), "page-2", page, source);
   assert.ok(id !== null);
   assert.equal(id, "image-1");
-  assert.deepEqual(fake.dataUrls, [url]);
-  assert.deepEqual(fake.images, [[page.x, page.y, url]]);
+  assert.deepEqual(fake.dataUrls, []);
+  assert.deepEqual(fake.images, [[page.x, page.y, source]]);
   assert.deepEqual(fake.bench.get(id), {
     id,
     type: "image",
@@ -345,7 +339,7 @@ void test("addPaperElement adds a locked, marked paper image that fills its page
 void test("addPaperElement returns null when no image was added", async () => {
   const fake = new FakeAutomation();
   fake.imageId = null;
-  const id = await addPaperElement(asAutomation(fake), "page-1", spec, "<svg></svg>");
+  const id = await addPaperElement(asAutomation(fake), "page-1", spec, "paper.svg");
   assert.equal(id, null);
   assert.equal(fake.bench.size, 0);
 });

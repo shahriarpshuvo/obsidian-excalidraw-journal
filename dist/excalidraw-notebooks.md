@@ -21,7 +21,6 @@ const RUNNING_FLAG = "__excalidrawNotebooks";
   var PAGE_GAP_RANGE = { min: 0, max: 400 };
   function defaultSettings() {
     return {
-      folder: "Excalidraw/Notebooks",
       pageWidth: 794,
       pageHeight: 1123,
       gap: 40,
@@ -35,9 +34,7 @@ const RUNNING_FLAG = "__excalidrawNotebooks";
     if (!input || typeof input !== "object") {
       return defaults;
     }
-    const folder = typeof input.folder === "string" ? input.folder.trim() : "";
     return {
-      folder: folder === "" ? defaults.folder : folder,
       pageWidth: pageSizeOr(input.pageWidth, defaults.pageWidth),
       pageHeight: pageSizeOr(input.pageHeight, defaults.pageHeight),
       gap: clamp(finiteOr(input.gap, defaults.gap), PAGE_GAP_RANGE.min, PAGE_GAP_RANGE.max),
@@ -259,87 +256,6 @@ const RUNNING_FLAG = "__excalidrawNotebooks";
     return inner.x >= outer.x - positionTolerance && inner.y >= outer.y - positionTolerance && inner.x + inner.width <= outer.x + outer.width + positionTolerance && inner.y + inner.height <= outer.y + outer.height + positionTolerance;
   }
 
-  var cellSize = 20;
-  var ruledTop = 72;
-  var ruledStep = 28;
-  var marginX = 64;
-  var dotDiameter = 2.2;
-  var dotDash = "0.01 19.99";
-  var patternKinds = ["ruled", "dotted", "grid"];
-  var crisp = 'fill="none" stroke-width="1" shape-rendering="crispEdges"';
-  function buildPaperSvg(kind, width, height, colors) {
-    if (!patternKinds.includes(kind) || !isSize(width) || !isSize(height)) {
-      return null;
-    }
-    const opening = `<svg xmlns="http://www.w3.org/2000/svg" width="${num(width)}" height="${num(
-      height
-    )}" viewBox="0 0 ${num(width)} ${num(height)}">`;
-    const background = `<rect width="${num(width)}" height="${num(height)}" fill="${attr(
-      colors.page
-    )}"/>`;
-    return `${opening}${background}${pattern(kind, width, height, colors)}</svg>`;
-  }
-  function pattern(kind, width, height, colors) {
-    switch (kind) {
-      case "ruled":
-        return ruled(width, height, colors);
-      case "dotted":
-        return dotted(width, height, colors);
-      case "grid":
-        return grid(width, height, colors);
-      default:
-        return "";
-    }
-  }
-  function ruled(width, height, colors) {
-    let rules = "";
-    for (let y = ruledTop; y < height; y += ruledStep) {
-      rules += `M0 ${num(y + 0.5)}h${num(width)}`;
-    }
-    const margin = `M${num(marginX + 0.5)} 0v${num(height)}`;
-    return strokePath(crisp, colors.line, rules) + strokePath(crisp, colors.margin, margin);
-  }
-  function dotted(width, height, colors) {
-    const columns = lattice(width);
-    const first = columns[0];
-    const last = columns[columns.length - 1];
-    if (first === void 0 || last === void 0) {
-      return "";
-    }
-    const reach = num(last - first + cellSize / 2);
-    const rows = lattice(height).map((y) => `<path d="M${first} ${y}h${reach}"/>`).join("");
-    const dots = `stroke-linecap="round" stroke-dasharray="${dotDash}"`;
-    const style = `fill="none" stroke="${attr(colors.line)}" stroke-width="${dotDiameter}" ${dots}`;
-    return rows ? `<g ${style}>${rows}</g>` : "";
-  }
-  function grid(width, height, colors) {
-    const xs = lattice(width);
-    const ys = lattice(height);
-    if (xs.length === 0 || ys.length === 0) {
-      return "";
-    }
-    const columns = xs.map((x) => `M${x + 0.5} 0v${num(height)}`).join("");
-    const rows = ys.map((y) => `M0 ${y + 0.5}h${num(width)}`).join("");
-    return strokePath(crisp, colors.line, columns + rows);
-  }
-  function lattice(size) {
-    const count = Math.max(0, Math.floor((size - cellSize) / cellSize) + 1);
-    const first = Math.floor((size - (count - 1) * cellSize) / 2);
-    return Array.from({ length: count }, (_, index) => first + index * cellSize);
-  }
-  function strokePath(style, color, data) {
-    return data ? `<path ${style} stroke="${attr(color)}" d="${data}"/>` : "";
-  }
-  function isSize(value) {
-    return Number.isFinite(value) && value > 0;
-  }
-  function num(value) {
-    return String(Math.round(value * 100) / 100);
-  }
-  function attr(value) {
-    return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
-  }
-
   function focusMove(key, axis, rtl = false) {
     const horizontal = {
       ArrowRight: { step: rtl ? -1 : 1, jump: false },
@@ -462,7 +378,7 @@ const RUNNING_FLAG = "__excalidrawNotebooks";
   };
   var VIEW_TOGGLE = {
     paged: { icon: "gallery-vertical", label: "Switch to scrolling view" },
-    scroll: { icon: "book-open", label: "Switch to paged view" }
+    scroll: { icon: "move-vertical", label: "Switch to paged view" }
   };
   var PAGE_BAR_ICONS = {
     previous: "chevron-left",
@@ -816,18 +732,18 @@ const RUNNING_FLAG = "__excalidrawNotebooks";
     const skeleton = createEl(doc, "span", "exn-thumb-skeleton");
     const preview = createEl(doc, "span", "exn-thumb-preview");
     const label = createEl(doc, "span", "exn-thumb-number");
-    const number = normalizePageNumber(page.number, 1);
+    const number2 = normalizePageNumber(page.number, 1);
     button.type = "button";
     button.disabled = busy;
-    button.dataset.page = String(number);
-    button.setAttribute("aria-label", `Page ${number}`);
+    button.dataset.page = String(number2);
+    button.setAttribute("aria-label", `Page ${number2}`);
     box.setAttribute("aria-hidden", "true");
-    label.textContent = String(number);
+    label.textContent = String(number2);
     li.dataset.preview = "loading";
     box.append(skeleton, preview);
     button.append(box, label);
     li.appendChild(button);
-    return { li, button, preview, label, number, current: false, svg: void 0 };
+    return { li, button, preview, label, number: number2, current: false, svg: void 0 };
   }
   function renderPreview(kit, item, source) {
     const svg = source === null ? null : parsePreview(kit.doc, source);
@@ -840,14 +756,14 @@ const RUNNING_FLAG = "__excalidrawNotebooks";
     }
   }
   function patchItem(kit, item, page, current) {
-    const number = normalizePageNumber(page.number, item.number);
-    if (item.number !== number) {
-      item.number = number;
-      item.button.dataset.page = String(number);
-      item.button.setAttribute("aria-label", `Page ${number}`);
-      item.label.textContent = String(number);
+    const number2 = normalizePageNumber(page.number, item.number);
+    if (item.number !== number2) {
+      item.number = number2;
+      item.button.dataset.page = String(number2);
+      item.button.setAttribute("aria-label", `Page ${number2}`);
+      item.label.textContent = String(number2);
     }
-    const active = isCurrentPage(number, current);
+    const active = isCurrentPage(number2, current);
     if (item.current !== active) {
       item.current = active;
       if (active) {
@@ -1207,34 +1123,16 @@ const RUNNING_FLAG = "__excalidrawNotebooks";
     { value: "paged", label: "One page per screen" },
     { value: "scroll", label: "Scrolling pages" }
   ];
-  var FORBIDDEN = /[*":<>?|]/;
-  var LINE_BREAK = /[\r\n]/;
-  function validateFolder(value) {
-    const folder = value.trim();
-    if (folder === "") {
-      return "Enter a folder.";
-    }
-    if (folder.startsWith("/")) {
-      return "Use a folder inside the vault, without a leading slash.";
-    }
-    if (FORBIDDEN.test(folder) || LINE_BREAK.test(folder)) {
-      return 'Folder names cannot contain * " : < > ? | or line breaks.';
-    }
-    if (folder.split("/").some((part) => part.trim() === "")) {
-      return "Folder names cannot be empty.";
-    }
-    return null;
-  }
   function validateRange(value, range) {
     const text = value.trim();
-    const number = Number(text);
+    const number2 = Number(text);
     if (text === "") {
       return "Enter a number.";
     }
-    if (!Number.isInteger(number)) {
+    if (!Number.isInteger(number2)) {
       return "Use a whole number.";
     }
-    if (number < range.min || number > range.max) {
+    if (number2 < range.min || number2 > range.max) {
       return `Use a number between ${range.min} and ${range.max}.`;
     }
     return null;
@@ -1242,7 +1140,6 @@ const RUNNING_FLAG = "__excalidrawNotebooks";
   function validateSettings(values) {
     const errors = {};
     const checks = [
-      ["folder", validateFolder(values.folder)],
       ["pageWidth", validateRange(values.pageWidth, PAGE_SIZE_RANGE)],
       ["pageHeight", validateRange(values.pageHeight, PAGE_SIZE_RANGE)],
       ["gap", validateRange(values.gap, PAGE_GAP_RANGE)]
@@ -1256,12 +1153,11 @@ const RUNNING_FLAG = "__excalidrawNotebooks";
   }
   function parseNumber(value) {
     const text = value.trim();
-    const number = Number(text);
-    return text === "" || !Number.isFinite(number) ? NaN : number;
+    const number2 = Number(text);
+    return text === "" || !Number.isFinite(number2) ? NaN : number2;
   }
   function parseSettings(values) {
     return {
-      folder: values.folder.trim(),
       pageWidth: parseNumber(values.pageWidth),
       pageHeight: parseNumber(values.pageHeight),
       gap: parseNumber(values.gap),
@@ -1272,7 +1168,6 @@ const RUNNING_FLAG = "__excalidrawNotebooks";
   }
   function settingsValues(settings) {
     return {
-      folder: settings.folder,
       pageWidth: Number.isFinite(settings.pageWidth) ? String(settings.pageWidth) : "",
       pageHeight: Number.isFinite(settings.pageHeight) ? String(settings.pageHeight) : "",
       gap: Number.isFinite(settings.gap) ? String(settings.gap) : "",
@@ -1283,12 +1178,6 @@ const RUNNING_FLAG = "__excalidrawNotebooks";
   }
 
   var FIELDS = [
-    {
-      key: "folder",
-      label: "Folder",
-      description: "Where new notebooks are created.",
-      kind: "text"
-    },
     {
       key: "pageWidth",
       label: "Page width",
@@ -1404,7 +1293,6 @@ const RUNNING_FLAG = "__excalidrawNotebooks";
     const byKey = new Map(fields.map((field) => [field.key, field]));
     const text = (key) => String(readInput(byKey.get(key)));
     return {
-      folder: text("folder"),
       pageWidth: text("pageWidth"),
       pageHeight: text("pageHeight"),
       gap: text("gap"),
@@ -1781,20 +1669,58 @@ const RUNNING_FLAG = "__excalidrawNotebooks";
     new (pdfPickerClass(ob, resolve))().open();
   });
 
+  function placeAfter(items, item, title, label) {
+    const at = items.indexOf(item);
+    if (at < 0) {
+      return false;
+    }
+    const target = items.findIndex((entry, index) => index !== at && label(entry) === title);
+    if (target < 0) {
+      return false;
+    }
+    items.splice(at, 1);
+    items.splice(target < at ? target + 1 : target, 0, item);
+    return true;
+  }
+
   var pluginInternals = (ea2) => ea2.plugin;
   var commandRegistry = (ea2) => ea2.plugin.app;
   var clearFileOpenHook = (gea) => {
     gea.onFileOpenHook = null;
   };
-  var submenuOf = (item) => item.setSubmenu();
+  var NEW_NOTE_KEY = "plugins.file-explorer.menu-opt-new-note";
+  var NEW_NOTE_FALLBACK = "New note";
+  var newNoteTitle = () => {
+    const i18n = window.i18next;
+    const title = i18n?.t(NEW_NOTE_KEY, { ns: "default" });
+    return typeof title === "string" && title !== "" && !title.includes("menu-opt-new-note") ? title : NEW_NOTE_FALLBACK;
+  };
+  var placeAfterNewNote = (menu, item) => {
+    const items = menu.items;
+    placeAfter(
+      items,
+      item,
+      newNoteTitle(),
+      (other) => other.titleEl?.textContent
+    );
+  };
   var hostFont = (view) => {
     const container = liveView(view).containerEl;
     const host = container.parentElement ?? container;
     return host.ownerDocument.defaultView?.getComputedStyle(host).fontFamily ?? "";
   };
-  var applyViewport = (api, request) => Promise.resolve(api.setViewport(request)).then(
-    () => void 0
-  );
+  var applyViewport = (api, request) => Promise.resolve(api.setViewport(request)).then(() => void 0);
+  var releaseViewport = (api) => {
+    try {
+      api.updateScene({ appState: { scrollConstraints: null } });
+      void applyViewport(api, null);
+    } catch {
+    }
+  };
+  var viewLocked = (view) => {
+    const api = liveView(view).excalidrawAPI;
+    return Boolean(api?.getAppState().scrollConstraints);
+  };
   var liveView = (view) => view;
   var newEa = (gea, view) => {
     const holder = window;
@@ -1887,9 +1813,8 @@ const RUNNING_FLAG = "__excalidrawNotebooks";
     }
     return id;
   }
-  async function addPaperElement(ea2, frameId, spec, svg) {
-    const url = await ea2.convertStringToDataURL(svg, "image/svg+xml");
-    const id = await ea2.addImage(spec.x, spec.y, url);
+  async function addPaperElement(ea2, frameId, spec, source) {
+    const id = await ea2.addImage(spec.x, spec.y, source);
     if (!id) {
       return null;
     }
@@ -1946,11 +1871,11 @@ const RUNNING_FLAG = "__excalidrawNotebooks";
     const doc = await lib.getDocument({ data }).promise;
     try {
       const pages = [];
-      for (let number = 1; number <= doc.numPages; number += 1) {
-        const page = await doc.getPage(number);
+      for (let number2 = 1; number2 <= doc.numPages; number2 += 1) {
+        const page = await doc.getPage(number2);
         const viewport = page.getViewport({ scale: 1 });
         pages.push({
-          number,
+          number: number2,
           width: viewport.width,
           height: viewport.height,
           rotation: viewport.rotation
@@ -2004,7 +1929,7 @@ const RUNNING_FLAG = "__excalidrawNotebooks";
 }
 
 .exn-page-bar {
-  --exn-bar-button: var(--input-height);
+  --exn-bar-button: calc(var(--input-height) - var(--size-2-2));
   --exn-bar-bottom: calc(var(--input-height) + var(--size-4-4));
   --exn-bar-start: 0px;
   --exn-bar-end: 0px;
@@ -2428,11 +2353,7 @@ const RUNNING_FLAG = "__excalidrawNotebooks";
 
 @container exn-root (max-width: 479px) {
   .exn-page-bar {
-    --exn-bar-button: var(--size-4-12);
-  }
-
-  .exn-split .exn-split-chevron {
-    width: calc(var(--size-4-8) + var(--size-4-3));
+    --exn-bar-button: calc(var(--size-4-12) - var(--size-2-2));
   }
 
   .exn-thumbs {
@@ -2600,6 +2521,138 @@ ${RUNTIME_STYLES}`;
     doc.head.appendChild(style);
   };
 
+  var NOTEBOOK_PAPER_COLORS = {
+    page: "#f3f1ea",
+    line: "#d8dbe0",
+    margin: "#e2b4b4"
+  };
+  var cellSize = 20;
+  var ruledTop = 72;
+  var ruledStep = 28;
+  var marginX = 64;
+  var dotDiameter = 2.2;
+  var dotDash = "0.01 19.99";
+  var paperKinds2 = ["plain", "ruled", "dotted", "grid"];
+  var crisp = 'fill="none" stroke-width="1" shape-rendering="crispEdges"';
+  function buildPaperSvg(kind, width, height, colors) {
+    if (!paperKinds2.includes(kind) || !isSize(width) || !isSize(height)) {
+      return null;
+    }
+    const opening = `<svg xmlns="http://www.w3.org/2000/svg" width="${num(width)}" height="${num(
+      height
+    )}" viewBox="0 0 ${num(width)} ${num(height)}">`;
+    const background = `<rect width="${num(width)}" height="${num(height)}" fill="${attr(
+      colors.page
+    )}"/>`;
+    return `${opening}${background}${pattern(kind, width, height, colors)}${outline(width, height, colors)}</svg>`;
+  }
+  function outline(width, height, colors) {
+    return `<rect x="0.5" y="0.5" width="${num(width - 1)}" height="${num(
+      height - 1
+    )}" fill="none" stroke="${attr(colors.line)}" stroke-width="1" shape-rendering="crispEdges"/>`;
+  }
+  function pattern(kind, width, height, colors) {
+    switch (kind) {
+      case "ruled":
+        return ruled(width, height, colors);
+      case "dotted":
+        return dotted(width, height, colors);
+      case "grid":
+        return grid(width, height, colors);
+      default:
+        return "";
+    }
+  }
+  function ruled(width, height, colors) {
+    let rules = "";
+    for (let y = ruledTop; y < height; y += ruledStep) {
+      rules += `M0 ${num(y + 0.5)}h${num(width)}`;
+    }
+    const margin = `M${num(marginX + 0.5)} 0v${num(height)}`;
+    return strokePath(crisp, colors.line, rules) + strokePath(crisp, colors.margin, margin);
+  }
+  function dotted(width, height, colors) {
+    const columns = lattice(width);
+    const first = columns[0];
+    const last = columns[columns.length - 1];
+    if (first === void 0 || last === void 0) {
+      return "";
+    }
+    const reach = num(last - first + cellSize / 2);
+    const rows = lattice(height).map((y) => `<path d="M${first} ${y}h${reach}"/>`).join("");
+    const dots = `stroke-linecap="round" stroke-dasharray="${dotDash}"`;
+    const style = `fill="none" stroke="${attr(colors.line)}" stroke-width="${dotDiameter}" ${dots}`;
+    return rows ? `<g ${style}>${rows}</g>` : "";
+  }
+  function grid(width, height, colors) {
+    const xs = lattice(width);
+    const ys = lattice(height);
+    if (xs.length === 0 || ys.length === 0) {
+      return "";
+    }
+    const columns = xs.map((x) => `M${x + 0.5} 0v${num(height)}`).join("");
+    const rows = ys.map((y) => `M0 ${y + 0.5}h${num(width)}`).join("");
+    return strokePath(crisp, colors.line, columns + rows);
+  }
+  function lattice(size) {
+    const count = Math.max(0, Math.floor((size - cellSize) / cellSize) + 1);
+    const first = Math.floor((size - (count - 1) * cellSize) / 2);
+    return Array.from({ length: count }, (_, index) => first + index * cellSize);
+  }
+  function strokePath(style, color, data) {
+    return data ? `<path ${style} stroke="${attr(color)}" d="${data}"/>` : "";
+  }
+  function isSize(value) {
+    return Number.isFinite(value) && value > 0;
+  }
+  function num(value) {
+    return String(Math.round(value * 100) / 100);
+  }
+  function attr(value) {
+    return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  }
+
+  var PAPER_FOLDER_NAME = "Notebook paper";
+  var number = (value) => String(Math.round(value * 100) / 100);
+  function paperFilePath(folder, kind, size) {
+    const base = folder.trim().replace(/^\/+|\/+$/g, "");
+    const file = `${kind}-${number(size.width)}x${number(size.height)}.svg`;
+    return base === "" ? `${PAPER_FOLDER_NAME}/${file}` : `${base}/${PAPER_FOLDER_NAME}/${file}`;
+  }
+  async function mkdir(vault, folder) {
+    let at = "";
+    for (const part of folder.split("/").filter(Boolean)) {
+      at = at === "" ? part : `${at}/${part}`;
+      if (!vault.getAbstractFileByPath(at)) {
+        await vault.createFolder(at).catch(() => void 0);
+      }
+    }
+  }
+  async function ensurePaperFile(vault, path, svg) {
+    const existing = vault.getAbstractFileByPath(path);
+    if (existing) {
+      if (await vault.cachedRead(existing) !== svg) {
+        await vault.modify(existing, svg);
+      }
+      return path;
+    }
+    const cut = path.lastIndexOf("/");
+    if (cut > 0) {
+      await mkdir(vault, path.slice(0, cut));
+    }
+    await vault.create(path, svg);
+    return path;
+  }
+  async function paperSource(ea2, kind, size) {
+    const svg = buildPaperSvg(kind, size.width, size.height, NOTEBOOK_PAPER_COLORS);
+    if (!svg) {
+      return null;
+    }
+    const vault = ea2.plugin.app.vault;
+    const folder = pluginInternals(ea2).settings.folder ?? "";
+    return ensurePaperFile(vault, paperFilePath(folder, kind, size), svg);
+  }
+
   var LINE_TOLERANCE = 0.5;
   var ownedByPage = (element, pageIds) => typeof element.frameId === "string" && pageIds.has(element.frameId);
   var addChildFrames = (ids, elements) => {
@@ -2652,7 +2705,9 @@ ${RUNTIME_STYLES}`;
     }
   }
 
-  var VIEW_LOCK = { scroll: true, zoom: true, overscroll: 120 };
+  var DEFAULT_ZOOM = 1;
+  var VIEW_LOCK = { scroll: true, zoom: false, overscroll: 120 };
+  var EDGE_SLACK = 2;
   var FLIP_ANIMATION = { duration: 220 };
   var REFRESH_DELAY = 120;
   var RESIZE_DELAY = 150;
@@ -2666,7 +2721,6 @@ ${RUNTIME_STYLES}`;
   var MASK_LIGHTEN = 0.95;
   var BACKGROUND_RETRIES = 25;
   var BACKGROUND_RETRY_DELAY = 120;
-  var PAPER_COLORS = { page: "#fdfcf8", line: "#c3ccd9", margin: "#e09595" };
   var MASK_SIDES = ["top", "bottom", "left", "right"];
   var SAMPLE_POINTS = [
     [10, 10],
@@ -2776,6 +2830,7 @@ ${RUNTIME_STYLES}`;
     settleTimer = null;
     wheelAccum = 0;
     flipCooldownUntil = 0;
+    opened = false;
     lastScroll = null;
     background = "";
     releaseContrast;
@@ -2899,6 +2954,19 @@ ${RUNTIME_STYLES}`;
     get viewRef() {
       return this.view;
     }
+    pageParts() {
+      const paperIds = [];
+      for (const page of this.pages) {
+        if (page.paperId) {
+          paperIds.push(page.paperId);
+        }
+      }
+      return {
+        frameIds: this.pages.map((page) => page.id),
+        paperIds,
+        childIds: this.pages.flatMap((page) => page.elementIds)
+      };
+    }
     wireEvents() {
       const content = this.view.contentEl;
       content.addEventListener("wheel", this.onWheel, { capture: true, passive: false });
@@ -2927,6 +2995,7 @@ ${RUNTIME_STYLES}`;
     }
     async start() {
       await this.refreshPages();
+      await this.refreshPaper();
       this.current = this.initialPage();
       await this.showPage(this.current, false);
       this.afterPaint(() => {
@@ -3068,15 +3137,15 @@ ${RUNTIME_STYLES}`;
       this.sampleBackground();
       const page = findPage(this.pages, this.current) ?? this.pages[0];
       if (page) {
-        await this.fitPage(page, false, true);
+        await this.fitPage(page, false);
       }
       this.updateMasks();
     }
-    async showPage(number, animate) {
+    async showPage(number2, animate) {
       if (this.disposed) {
         return;
       }
-      const page = findPage(this.pages, number) ?? this.pages[0];
+      const page = findPage(this.pages, number2) ?? this.pages[0];
       if (!page) {
         return;
       }
@@ -3105,27 +3174,30 @@ ${RUNTIME_STYLES}`;
       this.thumbs.el.style.setProperty("--exn-thumbs-top", `${Math.ceil(insets.top)}px`);
       return insets;
     }
-    async fitPage(page, animate, resetZoom = false) {
+    async fitPage(page, animate) {
       const frame = this.frameOf(page);
       if (!frame) {
         return;
       }
+      const paged = this.host.settings().viewMode === "paged";
+      const zoom = this.opened ? this.api.getAppState().zoom.value : DEFAULT_ZOOM;
+      this.opened = true;
       const offsets = this.insets();
-      const animation = animate ? FLIP_ANIMATION : false;
       this.navigating = true;
       try {
-        if (this.host.settings().viewMode === "paged") {
-          await applyViewport(this.api, {
-            target: frame,
-            fit: "contain",
-            lock: VIEW_LOCK,
-            offsets,
-            animation
-          });
-          await this.settleViewport();
-          return;
+        await applyViewport(this.api, {
+          target: this.viewportAt(page, zoom, offsets, paged),
+          fit: "contain",
+          lock: VIEW_LOCK,
+          offsets,
+          animation: animate ? FLIP_ANIMATION : false
+        });
+        await this.settleViewport();
+        this.lockTo(page, zoom, offsets, paged);
+        if (!paged) {
+          this.trackScrollPage();
         }
-        await this.fitScroll(page, offsets, animation, resetZoom);
+        this.syncUi();
       } finally {
         this.navigating = false;
       }
@@ -3145,39 +3217,38 @@ ${RUNTIME_STYLES}`;
         last = next;
       }
     }
-    async fitScroll(page, offsets, animation, resetZoom) {
-      const state = this.api.getAppState();
-      const fit = (state.width - offsets.left - offsets.right) / page.width;
-      const zoom = resetZoom ? fit : Math.max(state.zoom.value, fit);
-      const target = {
-        x: page.x,
-        y: page.y - SCROLL_HEAD_MARGIN / zoom,
-        width: page.width,
-        height: (state.height - offsets.top - offsets.bottom) / zoom
-      };
-      await applyViewport(this.api, { target, fit: "contain", lock: VIEW_LOCK, offsets, animation });
-      await this.settleViewport();
-      this.widenLock(fit, offsets);
-      this.trackScrollPage();
-      this.syncUi();
-    }
-    widenLock(zoom, offsets) {
+    stackBounds() {
       const first = this.pages[0];
       const last = this.pages[this.pages.length - 1];
       if (!first || !last) {
-        return;
+        return { x: 0, y: 0, width: 0, height: 0 };
       }
       const left = Math.min(...this.pages.map((page) => page.x));
       const right = Math.max(...this.pages.map((page) => page.x + page.width));
+      return {
+        x: left,
+        y: first.y,
+        width: right - left,
+        height: last.y + last.height - first.y
+      };
+    }
+    viewportAt(page, zoom, offsets, paged) {
+      const state = this.api.getAppState();
+      const width = (state.width - offsets.left - offsets.right) / zoom;
+      const height = (state.height - offsets.top - offsets.bottom) / zoom;
+      const stack = this.stackBounds();
+      const centerX = paged ? page.x + page.width / 2 : stack.x + stack.width / 2;
+      const centerY = paged && page.height <= height ? page.y + page.height / 2 : page.y + height / 2 - SCROLL_HEAD_MARGIN / zoom;
+      return { x: centerX - width / 2, y: centerY - height / 2, width, height, name: "" };
+    }
+    lockTo(page, zoom, offsets, paged) {
+      const bounds = paged ? { x: page.x, y: page.y, width: page.width, height: page.height } : this.stackBounds();
       this.api.updateScene({
         appState: {
           scrollConstraints: {
-            x: left,
-            y: first.y,
-            width: right - left,
-            height: last.y + last.height - first.y,
+            ...bounds,
             lockScroll: true,
-            lockZoom: true,
+            lockZoom: false,
             zoom,
             overscroll: VIEW_LOCK.overscroll,
             offsets: {
@@ -3251,7 +3322,31 @@ ${RUNTIME_STYLES}`;
         this.rendering = false;
       }
     }
-    blocksWheel(event) {
+    pageFitsVertically() {
+      const page = findPage(this.pages, this.current);
+      const state = this.api.getAppState();
+      if (!page || state.height <= 0) {
+        return true;
+      }
+      const offsets = this.insets();
+      return page.height * state.zoom.value <= state.height - offsets.top - offsets.bottom + EDGE_SLACK;
+    }
+    atPageEdge(direction) {
+      const page = findPage(this.pages, this.current);
+      const state = this.api.getAppState();
+      if (!page || direction === 0) {
+        return false;
+      }
+      const offsets = this.insets();
+      const zoom = state.zoom.value;
+      const top = (page.y + state.scrollY) * zoom;
+      const bottom = (page.y + page.height + state.scrollY) * zoom;
+      if (direction > 0) {
+        return bottom <= state.height - offsets.bottom + EDGE_SLACK;
+      }
+      return top >= offsets.top - EDGE_SLACK;
+    }
+    wheelFlips(event) {
       if (this.disposed || this.busy || this.host.settings().viewMode !== "paged") {
         return false;
       }
@@ -3259,10 +3354,15 @@ ${RUNTIME_STYLES}`;
         return false;
       }
       const target = event.target;
-      return !(target instanceof Node && this.root.contains(target));
+      if (target instanceof Node && this.root.contains(target)) {
+        return false;
+      }
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1;
+      return this.pageFitsVertically() || this.atPageEdge(event.deltaY * unit);
     }
     onWheel = (event) => {
-      if (!this.blocksWheel(event)) {
+      if (!this.wheelFlips(event)) {
+        this.wheelAccum = 0;
         return;
       }
       event.preventDefault();
@@ -3381,9 +3481,9 @@ ${RUNTIME_STYLES}`;
         }
       }
     }
-    async deletePage(number = this.current) {
+    async deletePage(number2 = this.current) {
       await this.run(async () => {
-        const page = findPage(this.pages, number);
+        const page = findPage(this.pages, number2);
         if (!page) {
           return;
         }
@@ -3397,10 +3497,10 @@ ${RUNTIME_STYLES}`;
         if (!ok) {
           return;
         }
-        await removeByIds(this.ea, pageRemovalIds(this.pages, number, liveElements(this.ea)));
+        await removeByIds(this.ea, pageRemovalIds(this.pages, number2, liveElements(this.ea)));
         await this.closeGap(page);
         await this.refreshPages();
-        await this.showPage(Math.min(number, this.pages.length), false);
+        await this.showPage(Math.min(number2, this.pages.length), false);
       });
     }
     async closeGap(removed) {
@@ -3424,6 +3524,22 @@ ${RUNTIME_STYLES}`;
       await this.addPaperTo(frameId, spec, settings.paper);
       await commitWorkbench(this.ea, true);
     }
+    async refreshPaper() {
+      const settings = this.host.settings();
+      const sizes = /* @__PURE__ */ new Map();
+      const add = (width, height) => {
+        sizes.set(`${width}x${height}`, { width, height });
+      };
+      add(settings.pageWidth, settings.pageHeight);
+      for (const page of this.pages) {
+        add(page.width, page.height);
+      }
+      for (const size of sizes.values()) {
+        for (const kind of paperKinds) {
+          await paperSource(this.ea, kind, size);
+        }
+      }
+    }
     async ensurePaper() {
       const page = findPage(this.pages, this.current) ?? this.pages[0];
       if (!page || page.paperId) {
@@ -3431,9 +3547,9 @@ ${RUNTIME_STYLES}`;
       }
       await this.setPaper(this.host.settings().paper, page.number);
     }
-    async setPaper(kind, number = this.current) {
+    async setPaper(kind, number2 = this.current) {
       await this.run(async () => {
-        const page = findPage(this.pages, number);
+        const page = findPage(this.pages, number2);
         if (!page) {
           return;
         }
@@ -3470,14 +3586,11 @@ ${RUNTIME_STYLES}`;
       }
     }
     async addPaperTo(frameId, spec, kind) {
-      const svg = this.paperSvg(kind, spec.width, spec.height);
-      if (!svg) {
+      const source = await paperSource(this.ea, kind, spec);
+      if (!source) {
         return null;
       }
-      return addPaperElement(this.ea, frameId, spec, svg);
-    }
-    paperSvg(kind, width, height) {
-      return buildPaperSvg(kind, width, height, PAPER_COLORS);
+      return addPaperElement(this.ea, frameId, spec, source);
     }
     async importPdf(file, numbers) {
       await this.run(async () => {
@@ -3513,7 +3626,7 @@ ${RUNTIME_STYLES}`;
     }
     async wantedPdfPages(file, numbers) {
       const info = await readPdfPages(file);
-      return numbers.slice().sort((a, b) => a - b).map((number) => info[number - 1]).filter((page) => page !== void 0);
+      return numbers.slice().sort((a, b) => a - b).map((number2) => info[number2 - 1]).filter((page) => page !== void 0);
     }
     async run(task) {
       if (this.busy || this.disposed) {
@@ -3533,7 +3646,7 @@ ${RUNTIME_STYLES}`;
         }
       }
     }
-    dispose(releaseViewport = true) {
+    dispose(releaseViewport2 = true) {
       if (this.disposed) {
         return;
       }
@@ -3551,15 +3664,76 @@ ${RUNTIME_STYLES}`;
       this.thumbs.destroy();
       this.releaseContrast();
       this.root.remove();
-      if (releaseViewport) {
-        try {
-          void applyViewport(this.api, null);
-        } catch {
-        }
+      if (releaseViewport2) {
+        releaseViewport(this.api);
       }
       this.ea.destroy();
     }
   };
+
+  var WRAP_MARGIN = 48;
+  function contentBounds(elements) {
+    let left = Number.POSITIVE_INFINITY;
+    let top = Number.POSITIVE_INFINITY;
+    let right = Number.NEGATIVE_INFINITY;
+    let bottom = Number.NEGATIVE_INFINITY;
+    for (const element of elements) {
+      left = Math.min(left, element.x);
+      top = Math.min(top, element.y);
+      right = Math.max(right, element.x + element.width);
+      bottom = Math.max(bottom, element.y + element.height);
+    }
+    if (!Number.isFinite(left)) {
+      return null;
+    }
+    return { x: left, y: top, width: right - left, height: bottom - top };
+  }
+  function wrapPage(bounds, page, margin = WRAP_MARGIN) {
+    const width = Math.max(page.width, (bounds?.width ?? 0) + margin * 2);
+    const height = Math.max(page.height, (bounds?.height ?? 0) + margin * 2);
+    return {
+      x: bounds ? Math.round(bounds.x + bounds.width / 2 - width / 2) : 0,
+      y: bounds ? Math.round(bounds.y + bounds.height / 2 - height / 2) : 0,
+      width: Math.round(width),
+      height: Math.round(height),
+      name: pageFrameName(1)
+    };
+  }
+  var looseIds = (elements) => elements.filter((element) => !element.frameId).map((element) => element.id);
+  async function wrapIntoPage(ea2, elements, spec, paper) {
+    ea2.clear();
+    const frameId = addPageFrame(ea2, spec, { paper, seq: 1 });
+    const source = await paperSource(ea2, paper, spec);
+    const paperId = source ? await addPaperElement(ea2, frameId, spec, source) : null;
+    await commitWorkbench(ea2, true);
+    if (paperId) {
+      sendToBack(ea2, paperId);
+    }
+    const loose = looseIds(elements);
+    if (loose.length > 0) {
+      await setFrameIds(
+        ea2,
+        loose.map((id) => ({ id, frameId }))
+      );
+    }
+  }
+  async function unwrapPages(ea2, parts) {
+    const locked = [...parts.frameIds, ...parts.paperIds];
+    if (locked.length > 0) {
+      await setLocked(ea2, locked, false);
+    }
+    await removeByIds(ea2, [...parts.paperIds, ...parts.frameIds]);
+    const frames = new Set(parts.frameIds);
+    const stranded = liveElements(ea2).filter(
+      (element) => typeof element.frameId === "string" && frames.has(element.frameId)
+    );
+    if (stranded.length > 0) {
+      await setFrameIds(
+        ea2,
+        stranded.map((element) => ({ id: element.id, frameId: null }))
+      );
+    }
+  }
 
   var fileNameLimit = 120;
   var headLimit = 400;
@@ -3607,13 +3781,19 @@ ${RUNTIME_STYLES}`;
   function normalizeFolder(folder) {
     return folder.replace(/\\/g, "/").split("/").map((part) => part.trim()).filter(Boolean).join("/");
   }
+  function notebookTheme(bodyClass) {
+    return /(?:^|\s)theme-dark(?:\s|$)/.test(bodyClass) ? "dark" : "light";
+  }
+  function newNotebookName(now = /* @__PURE__ */ new Date()) {
+    const pad = (value) => String(value).padStart(2, "0");
+    const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const time = `${pad(now.getHours())}.${pad(now.getMinutes())}.${pad(now.getSeconds())}`;
+    return `Notebook ${date} ${time}`;
+  }
   function notebookPath(folder, title) {
     const name = `${notebookFileName(title)}${drawingExtension}`;
     const normalized = normalizeFolder(folder);
     return normalized === "" ? name : `${normalized}/${name}`;
-  }
-  function notebookExists(vault, folder, title) {
-    return vault.getAbstractFileByPath(notebookPath(folder, title)) !== null;
   }
   function availablePath(vault, path) {
     const stem = path.slice(0, -drawingExtension.length);
@@ -3628,14 +3808,18 @@ ${RUNTIME_STYLES}`;
     const Maker = win.ExcalidrawAutomate.constructor;
     return new Maker(plugin);
   }
-  async function createNotebook(ea2, settings, title, fill, deps = {}) {
+  async function createNotebook(ea2, folder, title, fill, deps = {}) {
     const vault = vaultOf(deps);
-    const folder = normalizeFolder(settings.folder);
-    if (folder !== "") {
-      await ea2.checkAndCreateFolder(folder);
+    const target = normalizeFolder(folder);
+    if (target !== "") {
+      await ea2.checkAndCreateFolder(target);
     }
-    const path = availablePath(vault, notebookPath(folder, title));
-    const maker = newWorkbench(ea2.plugin, deps.window);
+    const path = availablePath(vault, notebookPath(target, title));
+    const host = deps.window ?? window;
+    const maker = newWorkbench(ea2.plugin, host);
+    if (maker.canvas) {
+      maker.canvas.theme = notebookTheme(host.document.body.className);
+    }
     try {
       await fill(maker);
       await maker.create({
@@ -3659,6 +3843,77 @@ ${RUNTIME_STYLES}`;
     const leaf = app.workspace.getLeaf("tab");
     await leaf.openFile(file);
     return leaf;
+  }
+
+  var PAPER_NAMES = [
+    ["Plain", "plain"],
+    ["Ruled", "ruled"],
+    ["Dotted", "dotted"],
+    ["Grid", "grid"]
+  ];
+  function moreMenu(pageNumber, actions) {
+    return [
+      { icon: "file-digit", title: "Go to page", run: actions.goToPage },
+      { icon: "file-up", title: "Import PDF", run: actions.importPdf },
+      {
+        icon: "sticky-note",
+        title: "Change paper type",
+        choices: PAPER_NAMES.map(([title, kind]) => [title, () => actions.setPaper(kind)])
+      },
+      { icon: "trash-2", title: `Delete page ${pageNumber}`, run: actions.deletePage },
+      { separator: true },
+      { icon: "undo-2", title: "Turn into a drawing", warning: true, run: actions.turnIntoDrawing },
+      { separator: true },
+      { icon: "settings", title: "Settings", run: actions.openSettings }
+    ];
+  }
+  function pageTypeMenu(current, actions) {
+    return [
+      ...PAPER_NAMES.map(([title, kind]) => {
+        const name = title.toLowerCase();
+        return {
+          icon: "sticky-note",
+          title: `Add ${name} page`,
+          checked: kind === current,
+          run: () => actions.addPage(kind)
+        };
+      }),
+      { icon: "file-up", title: "Import PDF", run: actions.importPdf }
+    ];
+  }
+  var fillSubmenu = (item, choices) => {
+    if (!choices || !item.setSubmenu) {
+      return;
+    }
+    const submenu = item.setSubmenu();
+    submenu.setUseNativeMenu?.(false);
+    for (const [title, run] of choices) {
+      submenu.addItem((entry) => {
+        entry.setTitle(title).onClick(run);
+      });
+    }
+  };
+  var fillEntry = (item, entry) => {
+    let built = item.setIcon(entry.icon).setTitle(entry.title);
+    if (entry.warning) {
+      built = built.setWarning?.(true) ?? built;
+    }
+    if (entry.checked !== void 0) {
+      built = built.setChecked?.(entry.checked) ?? built;
+    }
+    fillSubmenu(built, entry.choices);
+    if (entry.run) {
+      built.onClick(entry.run);
+    }
+  };
+  function fillMenu(menu, lines) {
+    for (const line of lines) {
+      if ("separator" in line) {
+        menu.addSeparator();
+      } else {
+        menu.addItem((item) => fillEntry(item, line));
+      }
+    }
   }
 
   var allPages = (count) => {
@@ -3709,12 +3964,9 @@ ${RUNTIME_STYLES}`;
 
   var COMMAND_PREFIX = "exn-";
   var MOUNT_TIMEOUT = 6e3;
-  var PAPER_LABELS = [
-    ["Plain", "plain"],
-    ["Ruled", "ruled"],
-    ["Dotted", "dotted"],
-    ["Grid", "grid"]
-  ];
+  var SCENE_TIMEOUT = 8e3;
+  var POLL_DELAY = 100;
+  var DRAWING_PATH = /\.excalidraw\.md$/i;
   var describeError2 = (error) => error instanceof Error ? error.message : String(error);
   var rangePlaceholder = (count) => {
     if (count <= 1) {
@@ -3723,11 +3975,51 @@ ${RUNTIME_STYLES}`;
     const example = count >= 12 ? "1-10 or 3, 7, 12" : count === 2 ? "1 or 2" : `1-${count - 1} or ${count}`;
     return `All ${count} pages, or for example ${example}`;
   };
-  var notebookNameError = (vault, folder, text) => {
-    if (text.trim() === "") {
-      return "Enter a name for the notebook.";
+  var parentFolder = (path) => {
+    const cut = path.lastIndexOf("/");
+    return cut < 0 ? "" : path.slice(0, cut);
+  };
+  var markedAsNotebook = (cache) => {
+    const value = cache?.frontmatter?.[NOTEBOOK_FRONTMATTER_KEY];
+    return value === true || value === "true";
+  };
+  var commandsFor = (app2, launch, onActive) => [
+    ["new-notebook", "Notebooks: New notebook", launch(() => app2.newNotebook())],
+    ["add-page", "Notebooks: Add page after this page", onActive((c) => c.addPage())],
+    ["delete-page", "Notebooks: Delete this page", onActive((c) => c.deletePage())],
+    ["previous-page", "Notebooks: Previous page", onActive((c) => c.step(-1))],
+    ["next-page", "Notebooks: Next page", onActive((c) => c.step(1))],
+    ["go-to-page", "Notebooks: Go to page", onActive((c) => app2.goToPage(c))],
+    [
+      "toggle-view-mode",
+      "Notebooks: Toggle paged or scrolling view",
+      launch(() => app2.toggleViewMode())
+    ],
+    ["toggle-thumbnails", "Notebooks: Toggle page thumbnails", launch(() => app2.toggleThumbnails())],
+    ["change-paper", "Notebooks: Change paper of this page", onActive((c) => app2.changePaper(c))],
+    ["import-pdf", "Notebooks: Import PDF pages", onActive((c) => app2.importPdf(c))],
+    [
+      "turn-into-notebook",
+      "Notebooks: Turn this drawing into a notebook",
+      () => app2.turnActiveIntoNotebook()
+    ],
+    [
+      "turn-into-drawing",
+      "Notebooks: Turn this notebook into a drawing",
+      onActive((c) => app2.switchType(c.file))
+    ],
+    ["settings", "Notebooks: Open settings", () => app2.openSettings()]
+  ];
+  var sceneReady = (view) => {
+    const live = liveView(view);
+    return live._loaded === true && Boolean(live.excalidrawAPI);
+  };
+  var sceneHasPage = (view) => {
+    const api = liveView(view).excalidrawAPI;
+    if (!api) {
+      return false;
     }
-    return notebookExists(vault, folder, text) ? "A notebook with this name already exists." : null;
+    return api.getSceneElements().some((element) => !element.isDeleted && isPageFrame(element));
   };
   var NotebookApp = class {
     constructor(gea, utils2) {
@@ -3740,6 +4032,7 @@ ${RUNTIME_STYLES}`;
     settingsValue;
     controllers = /* @__PURE__ */ new Map();
     pending = /* @__PURE__ */ new Map();
+    fileMenu = null;
     disposed = false;
     fileOpenHook = async (data) => {
       await this.attach(data.view, data.excalidrawFile);
@@ -3750,6 +4043,10 @@ ${RUNTIME_STYLES}`;
     async start() {
       this.gea.onFileOpenHook = this.fileOpenHook;
       this.registerCommands();
+      this.fileMenu = this.gea.plugin.app.workspace.on(
+        "file-menu",
+        (menu, file) => this.addFileMenuItems(menu, file)
+      );
       for (const leaf of this.gea.plugin.app.workspace.getLeavesOfType("excalidraw")) {
         const view = leaf.view;
         const file = liveView(view).file;
@@ -3762,6 +4059,10 @@ ${RUNTIME_STYLES}`;
       this.disposed = true;
       if (this.gea.onFileOpenHook === this.fileOpenHook) {
         clearFileOpenHook(this.gea);
+      }
+      if (this.fileMenu) {
+        this.gea.plugin.app.workspace.offref(this.fileMenu);
+        this.fileMenu = null;
       }
       for (const controller of [...this.controllers.values()]) {
         controller.dispose(false);
@@ -3823,9 +4124,6 @@ ${RUNTIME_STYLES}`;
       }
     }
     commandTable() {
-      const launch = (task) => () => {
-        void task();
-      };
       const onActive = (task) => () => {
         const controller = this.active();
         if (!controller) {
@@ -3834,31 +4132,10 @@ ${RUNTIME_STYLES}`;
         }
         void task(controller);
       };
-      return [
-        ["new-notebook", "Notebooks: New notebook", launch(() => this.newNotebook())],
-        ["add-page", "Notebooks: Add page after this page", onActive((c) => c.addPage())],
-        ["delete-page", "Notebooks: Delete this page", onActive((c) => c.deletePage())],
-        ["previous-page", "Notebooks: Previous page", onActive((c) => c.step(-1))],
-        ["next-page", "Notebooks: Next page", onActive((c) => c.step(1))],
-        ["go-to-page", "Notebooks: Go to page", onActive((c) => this.goToPage(c))],
-        [
-          "toggle-view-mode",
-          "Notebooks: Toggle paged or scrolling view",
-          launch(() => this.toggleViewMode())
-        ],
-        [
-          "toggle-thumbnails",
-          "Notebooks: Toggle page thumbnails",
-          launch(() => this.toggleThumbnails())
-        ],
-        [
-          "change-paper",
-          "Notebooks: Change paper of this page",
-          onActive((c) => this.changePaper(c))
-        ],
-        ["import-pdf", "Notebooks: Import PDF pages", onActive((c) => this.importPdf(c))],
-        ["settings", "Notebooks: Open settings", () => this.openSettings()]
-      ];
+      const launch = (task) => () => {
+        void task();
+      };
+      return commandsFor(this, launch, onActive);
     }
     async toggleViewMode() {
       const next = this.settingsValue.viewMode === "paged" ? "scroll" : "paged";
@@ -3891,25 +4168,40 @@ ${RUNTIME_STYLES}`;
     }
     openMenu(controller, anchor) {
       this.showMenu(anchor, "center", (menu) => {
-        this.addPageItems(menu, controller);
-        menu.addSeparator();
-        this.addViewItems(menu);
+        fillMenu(
+          menu,
+          moreMenu(controller.pageNumber, {
+            goToPage: () => {
+              void this.goToPage(controller);
+            },
+            importPdf: () => {
+              void this.importPdf(controller);
+            },
+            setPaper: (kind) => {
+              void controller.setPaper(kind);
+            },
+            deletePage: () => {
+              void controller.deletePage();
+            },
+            turnIntoDrawing: () => {
+              void this.switchType(controller.file);
+            },
+            openSettings: () => this.openSettings()
+          })
+        );
       });
     }
     openPageTypeMenu(controller, anchor) {
-      const current = controller.paperToAdd();
       this.showMenu(anchor, "start", (menu) => {
-        for (const [label, kind] of PAPER_LABELS) {
-          menu.addItem((item) => {
-            item.setTitle(`Add ${label.toLowerCase()} page`).setChecked(kind === current).onClick(() => {
+        fillMenu(
+          menu,
+          pageTypeMenu(controller.paperToAdd(), {
+            addPage: (kind) => {
               void controller.addPageWith(kind);
-            });
-          });
-        }
-        menu.addSeparator();
-        menu.addItem(
-          (item) => item.setTitle("Import PDF pages").onClick(() => {
-            void this.importPdf(controller);
+            },
+            importPdf: () => {
+              void this.importPdf(controller);
+            }
           })
         );
       });
@@ -3926,65 +4218,6 @@ ${RUNTIME_STYLES}`;
         build2(menu);
         menu.showAtPosition({ x, y: rect.top - 8 });
       }, 0);
-    }
-    addItem(menu, icon, title, run) {
-      menu.addItem((item) => {
-        item.setIcon(icon).setTitle(title).onClick(run);
-      });
-    }
-    addPageItems(menu, controller) {
-      this.addItem(menu, "file-digit", "Go to page", () => {
-        void this.goToPage(controller);
-      });
-      this.addItem(
-        menu,
-        "plus",
-        `Add ${paperLabel(controller.paperToAdd()).toLowerCase()} page after this page`,
-        () => {
-          void controller.addPage();
-        }
-      );
-      this.addItem(menu, "file-up", "Import PDF pages", () => {
-        void this.importPdf(controller);
-      });
-      menu.addSeparator();
-      menu.addItem((item) => {
-        item.setIcon("sticky-note").setTitle("Change paper of this page");
-        const submenu = submenuOf(item);
-        submenu.setUseNativeMenu(false);
-        for (const [label, kind] of PAPER_LABELS) {
-          submenu.addItem(
-            (paper) => paper.setTitle(label).onClick(() => {
-              void controller.setPaper(kind);
-            })
-          );
-        }
-      });
-      menu.addSeparator();
-      this.addItem(menu, "trash-2", `Delete page ${controller.pageNumber}`, () => {
-        void controller.deletePage();
-      });
-    }
-    addViewItems(menu) {
-      const paged = this.settingsValue.viewMode === "paged";
-      this.addItem(
-        menu,
-        paged ? "gallery-vertical" : "book-open",
-        paged ? "Switch to scrolling view" : "Switch to paged view",
-        () => {
-          void this.toggleViewMode();
-        }
-      );
-      const shown = this.settingsValue.showThumbnails;
-      this.addItem(
-        menu,
-        "panel-left",
-        shown ? "Hide page thumbnails" : "Show page thumbnails",
-        () => {
-          void this.toggleThumbnails();
-        }
-      );
-      this.addItem(menu, "settings", "Notebooks settings", () => this.openSettings());
     }
     async goToPage(controller) {
       const count = controller.pageCount;
@@ -4005,8 +4238,8 @@ ${RUNTIME_STYLES}`;
     }
     async changePaper(controller) {
       const kind = await this.utils.suggester(
-        PAPER_LABELS.map(([label]) => label),
-        PAPER_LABELS.map(([, paper]) => paper),
+        PAPER_NAMES.map(([label]) => label),
+        PAPER_NAMES.map(([, paper]) => paper),
         "Paper for this page"
       );
       if (kind) {
@@ -4033,21 +4266,12 @@ ${RUNTIME_STYLES}`;
       }
       await controller.importPdf(file, parsePageRange(range, count).pages);
     }
-    async newNotebook() {
+    async newNotebook(folder = null) {
       const ob = this.gea.obsidian;
       const settings = this.settingsValue;
-      const title = await openTextDialog(ob, {
-        title: "New notebook",
-        label: "Notebook name",
-        value: "Notebook",
-        submitLabel: "Create",
-        validate: (text) => notebookNameError(this.gea.plugin.app.vault, settings.folder, text)
-      });
-      if (title === null) {
-        return;
-      }
+      const target = folder ?? pluginInternals(this.gea).settings.folder ?? "";
       try {
-        const file = await createNotebook(this.gea, settings, title, async (maker) => {
+        const file = await createNotebook(this.gea, target, newNotebookName(), async (maker) => {
           addPageFrame(
             maker,
             {
@@ -4069,6 +4293,163 @@ ${RUNTIME_STYLES}`;
       } catch (error) {
         new ob.Notice(`Excalidraw Notebooks: ${describeError2(error)}`, 6e3);
       }
+    }
+    addFileMenuItems(menu, file) {
+      const ob = this.gea.obsidian;
+      const folder = file instanceof ob.TFolder ? file.path : file instanceof ob.TFile ? parentFolder(file.path) : null;
+      let create;
+      menu.addItem((item) => {
+        create = item;
+        item.setSection("action-primary").setTitle("New notebook").setIcon("notebook").onClick(() => {
+          void this.newNotebook(folder);
+        });
+      });
+      if (create) {
+        placeAfterNewNote(menu, create);
+      }
+      if (file instanceof ob.TFile && DRAWING_PATH.test(file.path)) {
+        const notebook = markedAsNotebook(this.gea.plugin.app.metadataCache.getFileCache(file));
+        menu.addItem(
+          (item) => item.setTitle(notebook ? "Turn into a drawing" : "Turn into a notebook").onClick(() => {
+            void this.switchType(file);
+          })
+        );
+      }
+    }
+    turnActiveIntoNotebook() {
+      if (this.active()) {
+        new this.gea.obsidian.Notice("This drawing is already a notebook.");
+        return;
+      }
+      const view = this.gea.plugin.app.workspace.activeLeaf?.view;
+      const live = view ? liveView(view) : null;
+      const file = live?.getViewType?.() === "excalidraw" ? live.file : null;
+      if (!file) {
+        new this.gea.obsidian.Notice("Open a drawing first, then run the command again.");
+        return;
+      }
+      void this.switchType(file);
+    }
+    async switchType(file) {
+      try {
+        if (await isNotebookFile(file)) {
+          await this.notebookToDrawing(file);
+        } else {
+          await this.drawingToNotebook(file);
+        }
+      } catch (error) {
+        new this.gea.obsidian.Notice(`Excalidraw Notebooks: ${describeError2(error)}`, 6e3);
+      }
+    }
+    async drawingToNotebook(file) {
+      const view = await this.openDrawing(file);
+      if (!view || this.controllers.has(view)) {
+        return;
+      }
+      const ready = await this.waitFor(() => sceneReady(view));
+      if (!ready) {
+        throw new Error("The drawing did not finish opening.");
+      }
+      const settings = this.settingsValue;
+      const ea2 = newEa(this.gea, view);
+      try {
+        const elements = liveElements(ea2);
+        const page = { width: settings.pageWidth, height: settings.pageHeight };
+        await wrapIntoPage(ea2, elements, wrapPage(contentBounds(elements), page), settings.paper);
+      } finally {
+        ea2.destroy();
+      }
+      await this.saveView(view);
+      await this.markNotebook(file, true);
+      await this.waitFor(async () => {
+        const cache = this.gea.plugin.app.metadataCache.getFileCache(file);
+        return markedAsNotebook(cache) && this.sceneSettled(view) && sceneHasPage(view);
+      });
+      await this.attach(view, file);
+    }
+    async notebookToDrawing(file) {
+      const view = await this.openDrawing(file);
+      if (!view) {
+        return;
+      }
+      const controller = await this.waitFor(() => this.controllers.get(view));
+      if (!controller) {
+        throw new Error("The notebook did not finish opening.");
+      }
+      const ok = await openConfirm(this.gea.obsidian, {
+        title: "Turn this notebook into a drawing?",
+        message: "The pages and their paper will be removed. Everything drawn on them stays where it is. You can turn it back into a notebook later.",
+        actionLabel: "Turn into drawing"
+      });
+      if (!ok) {
+        return;
+      }
+      const parts = controller.pageParts();
+      this.release(view);
+      const ea2 = newEa(this.gea, view);
+      try {
+        await unwrapPages(ea2, parts);
+      } finally {
+        ea2.destroy();
+      }
+      await this.saveView(view);
+      await this.markNotebook(file, false);
+      await this.waitFor(async () => {
+        const cache = this.gea.plugin.app.metadataCache.getFileCache(file);
+        if (markedAsNotebook(cache) || !this.sceneSettled(view)) {
+          return false;
+        }
+        if (viewLocked(view)) {
+          releaseViewport(liveView(view).excalidrawAPI);
+          return false;
+        }
+        return true;
+      });
+    }
+    release(view) {
+      const controller = this.controllers.get(view);
+      if (controller) {
+        this.controllers.delete(view);
+        controller.dispose();
+      }
+    }
+    async openDrawing(file) {
+      const workspace = this.gea.plugin.app.workspace;
+      const open = workspace.getLeavesOfType("excalidraw").find((leaf2) => liveView(leaf2.view).file === file);
+      const leaf = open ?? workspace.getLeaf("tab");
+      if (!open) {
+        await leaf.openFile(file);
+      }
+      const view = leaf.view;
+      return liveView(view).file === file ? view : null;
+    }
+    sceneSettled(view) {
+      const live = liveView(view);
+      return sceneReady(view) && live.isDirty?.() !== true && live.isPersistenceBusy?.() !== true;
+    }
+    async saveView(view) {
+      await liveView(view).save?.();
+      await this.waitFor(() => this.sceneSettled(view));
+    }
+    async markNotebook(file, notebook) {
+      await this.gea.plugin.app.fileManager.processFrontMatter(file, (frontmatter) => {
+        if (notebook) {
+          frontmatter[NOTEBOOK_FRONTMATTER_KEY] = true;
+        } else {
+          delete frontmatter[NOTEBOOK_FRONTMATTER_KEY];
+        }
+      });
+    }
+    async waitFor(probe) {
+      const deadline = Date.now() + SCENE_TIMEOUT;
+      while (Date.now() < deadline) {
+        const found = await probe();
+        if (found) {
+          return found;
+        }
+        await delay(POLL_DELAY);
+      }
+      return null;
     }
     async waitForController(view) {
       const deadline = Date.now() + MOUNT_TIMEOUT;

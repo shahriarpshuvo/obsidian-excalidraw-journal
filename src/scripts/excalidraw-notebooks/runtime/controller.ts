@@ -9,22 +9,29 @@ import {
   pageNumberAt,
   pageFrameName,
   pageRemovalIds,
+  paperKinds,
   paperLabel,
   rememberedPaper,
   stepPage,
 } from "../model/notebook";
-import { buildPaperSvg } from "../paper/paper";
-import type { PaperColors } from "../paper/paper";
 import { createPageBar } from "../ui/pageBar";
 import type { PageBar } from "../ui/pageBar";
 import { createThumbnails } from "../ui/thumbnails";
 import type { Thumbnails } from "../ui/thumbnails";
 import type { UiKit } from "../ui/kit";
 import { PAGE_PAPER_MARK, PAGE_SEQ_MARK } from "../types";
-import type { FrameSpec, Insets, NotebookSettings, Page, PaperKind, Shift } from "../types";
+import type { FrameSpec, Insets, NotebookSettings, Page, PaperKind, Shift, Size } from "../types";
 import { fitContrast, watchContrast } from "./contrast";
 import { openConfirm } from "./dialogs";
-import { applyViewport, delay, hostFont, isTextTarget, liveView, newEa } from "./internal";
+import {
+  applyViewport,
+  delay,
+  hostFont,
+  isTextTarget,
+  liveView,
+  newEa,
+  releaseViewport as unlockViewport,
+} from "./internal";
 import type { NotebookView, ViewInternals } from "./internal";
 import {
   addPageFrame,
@@ -40,10 +47,14 @@ import {
 import { addPdfPageElement, readPdfPages } from "./pdf";
 import type { PdfPageInfo } from "./pdf";
 import { ensureStyles } from "./styles";
+import type { PageParts } from "./convert";
+import { paperSource } from "./paperFiles";
 import { belowLine } from "./stacking";
 import { pageThumbnailSvg } from "./thumbs";
 
-const VIEW_LOCK = { scroll: true, zoom: true, overscroll: 120 };
+const DEFAULT_ZOOM = 1;
+const VIEW_LOCK = { scroll: true, zoom: false, overscroll: 120 };
+const EDGE_SLACK = 2;
 const FLIP_ANIMATION = { duration: 220 };
 const REFRESH_DELAY = 120;
 const RESIZE_DELAY = 150;
@@ -57,7 +68,6 @@ const MASK_DARKEN = 0.6;
 const MASK_LIGHTEN = 0.95;
 const BACKGROUND_RETRIES = 25;
 const BACKGROUND_RETRY_DELAY = 120;
-const PAPER_COLORS: PaperColors = { page: "#fdfcf8", line: "#c3ccd9", margin: "#e09595" };
 const MASK_SIDES = ["top", "bottom", "left", "right"] as const;
 const SAMPLE_POINTS: ReadonlyArray<readonly [number, number]> = [
   [10, 10],
@@ -195,6 +205,7 @@ export class NotebookController {
   private settleTimer: number | null = null;
   private wheelAccum = 0;
   private flipCooldownUntil = 0;
+  private opened = false;
   private lastScroll: ScrollState | null = null;
   private background = "";
   private readonly releaseContrast: () => void;
@@ -351,6 +362,20 @@ export class NotebookController {
     return this.view;
   }
 
+  pageParts(): PageParts {
+    const paperIds: string[] = [];
+    for (const page of this.pages) {
+      if (page.paperId) {
+        paperIds.push(page.paperId);
+      }
+    }
+    return {
+      frameIds: this.pages.map((page) => page.id),
+      paperIds,
+      childIds: this.pages.flatMap((page) => page.elementIds),
+    };
+  }
+
   private wireEvents(): void {
     const content = this.view.contentEl;
     content.addEventListener("wheel", this.onWheel, { capture: true, passive: false });
@@ -381,6 +406,7 @@ export class NotebookController {
 
   private async start(): Promise<void> {
     await this.refreshPages();
+    await this.refreshPaper();
     this.current = this.initialPage();
     await this.showPage(this.current, false);
     this.afterPaint(() => {
@@ -544,7 +570,7 @@ export class NotebookController {
     this.sampleBackground();
     const page = findPage(this.pages, this.current) ?? this.pages[0];
     if (page) {
-      await this.fitPage(page, false, true);
+      await this.fitPage(page, false);
     }
     this.updateMasks();
   }
@@ -585,27 +611,30 @@ export class NotebookController {
     return insets;
   }
 
-  private async fitPage(page: Page, animate: boolean, resetZoom = false): Promise<void> {
+  private async fitPage(page: Page, animate: boolean): Promise<void> {
     const frame = this.frameOf(page);
     if (!frame) {
       return;
     }
+    const paged = this.host.settings().viewMode === "paged";
+    const zoom = this.opened ? this.api.getAppState().zoom.value : DEFAULT_ZOOM;
+    this.opened = true;
     const offsets = this.insets();
-    const animation = animate ? FLIP_ANIMATION : false;
     this.navigating = true;
     try {
-      if (this.host.settings().viewMode === "paged") {
-        await applyViewport(this.api, {
-          target: frame,
-          fit: "contain",
-          lock: VIEW_LOCK,
-          offsets,
-          animation,
-        });
-        await this.settleViewport();
-        return;
+      await applyViewport(this.api, {
+        target: this.viewportAt(page, zoom, offsets, paged),
+        fit: "contain",
+        lock: VIEW_LOCK,
+        offsets,
+        animation: animate ? FLIP_ANIMATION : false,
+      });
+      await this.settleViewport();
+      this.lockTo(page, zoom, offsets, paged);
+      if (!paged) {
+        this.trackScrollPage();
       }
-      await this.fitScroll(page, offsets, animation, resetZoom);
+      this.syncUi();
     } finally {
       this.navigating = false;
     }
@@ -628,45 +657,45 @@ export class NotebookController {
     }
   }
 
-  private async fitScroll(
-    page: Page,
-    offsets: Insets,
-    animation: typeof FLIP_ANIMATION | false,
-    resetZoom: boolean,
-  ): Promise<void> {
-    const state = this.api.getAppState();
-    const fit = (state.width - offsets.left - offsets.right) / page.width;
-    const zoom = resetZoom ? fit : Math.max(state.zoom.value, fit);
-    const target = {
-      x: page.x,
-      y: page.y - SCROLL_HEAD_MARGIN / zoom,
-      width: page.width,
-      height: (state.height - offsets.top - offsets.bottom) / zoom,
-    };
-    await applyViewport(this.api, { target, fit: "contain", lock: VIEW_LOCK, offsets, animation });
-    await this.settleViewport();
-    this.widenLock(fit, offsets);
-    this.trackScrollPage();
-    this.syncUi();
-  }
-
-  private widenLock(zoom: number, offsets: Insets): void {
+  private stackBounds(): { x: number; y: number; width: number; height: number } {
     const first = this.pages[0];
     const last = this.pages[this.pages.length - 1];
     if (!first || !last) {
-      return;
+      return { x: 0, y: 0, width: 0, height: 0 };
     }
     const left = Math.min(...this.pages.map((page) => page.x));
     const right = Math.max(...this.pages.map((page) => page.x + page.width));
+    return {
+      x: left,
+      y: first.y,
+      width: right - left,
+      height: last.y + last.height - first.y,
+    };
+  }
+
+  private viewportAt(page: Page, zoom: number, offsets: Insets, paged: boolean): FrameSpec {
+    const state = this.api.getAppState();
+    const width = (state.width - offsets.left - offsets.right) / zoom;
+    const height = (state.height - offsets.top - offsets.bottom) / zoom;
+    const stack = this.stackBounds();
+    const centerX = paged ? page.x + page.width / 2 : stack.x + stack.width / 2;
+    const centerY =
+      paged && page.height <= height
+        ? page.y + page.height / 2
+        : page.y + height / 2 - SCROLL_HEAD_MARGIN / zoom;
+    return { x: centerX - width / 2, y: centerY - height / 2, width, height, name: "" };
+  }
+
+  private lockTo(page: Page, zoom: number, offsets: Insets, paged: boolean): void {
+    const bounds = paged
+      ? { x: page.x, y: page.y, width: page.width, height: page.height }
+      : this.stackBounds();
     this.api.updateScene({
       appState: {
         scrollConstraints: {
-          x: left,
-          y: first.y,
-          width: right - left,
-          height: last.y + last.height - first.y,
+          ...bounds,
           lockScroll: true,
-          lockZoom: true,
+          lockZoom: false,
           zoom,
           overscroll: VIEW_LOCK.overscroll,
           offsets: {
@@ -744,7 +773,35 @@ export class NotebookController {
     }
   }
 
-  private blocksWheel(event: WheelEvent): boolean {
+  private pageFitsVertically(): boolean {
+    const page = findPage(this.pages, this.current);
+    const state = this.api.getAppState();
+    if (!page || state.height <= 0) {
+      return true;
+    }
+    const offsets = this.insets();
+    return (
+      page.height * state.zoom.value <= state.height - offsets.top - offsets.bottom + EDGE_SLACK
+    );
+  }
+
+  private atPageEdge(direction: number): boolean {
+    const page = findPage(this.pages, this.current);
+    const state = this.api.getAppState();
+    if (!page || direction === 0) {
+      return false;
+    }
+    const offsets = this.insets();
+    const zoom = state.zoom.value;
+    const top = (page.y + state.scrollY) * zoom;
+    const bottom = (page.y + page.height + state.scrollY) * zoom;
+    if (direction > 0) {
+      return bottom <= state.height - offsets.bottom + EDGE_SLACK;
+    }
+    return top >= offsets.top - EDGE_SLACK;
+  }
+
+  private wheelFlips(event: WheelEvent): boolean {
     if (this.disposed || this.busy || this.host.settings().viewMode !== "paged") {
       return false;
     }
@@ -752,11 +809,16 @@ export class NotebookController {
       return false;
     }
     const target = event.target;
-    return !(target instanceof Node && this.root.contains(target));
+    if (target instanceof Node && this.root.contains(target)) {
+      return false;
+    }
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1;
+    return this.pageFitsVertically() || this.atPageEdge(event.deltaY * unit);
   }
 
   private onWheel = (event: WheelEvent): void => {
-    if (!this.blocksWheel(event)) {
+    if (!this.wheelFlips(event)) {
+      this.wheelAccum = 0;
       return;
     }
     event.preventDefault();
@@ -957,6 +1019,23 @@ export class NotebookController {
     await commitWorkbench(this.ea, true);
   }
 
+  private async refreshPaper(): Promise<void> {
+    const settings = this.host.settings();
+    const sizes = new Map<string, Size>();
+    const add = (width: number, height: number): void => {
+      sizes.set(`${width}x${height}`, { width, height });
+    };
+    add(settings.pageWidth, settings.pageHeight);
+    for (const page of this.pages) {
+      add(page.width, page.height);
+    }
+    for (const size of sizes.values()) {
+      for (const kind of paperKinds) {
+        await paperSource(this.ea, kind, size);
+      }
+    }
+  }
+
   async ensurePaper(): Promise<void> {
     const page = findPage(this.pages, this.current) ?? this.pages[0];
     if (!page || page.paperId) {
@@ -1010,15 +1089,11 @@ export class NotebookController {
     spec: FrameSpec,
     kind: PaperKind,
   ): Promise<string | null> {
-    const svg = this.paperSvg(kind, spec.width, spec.height);
-    if (!svg) {
+    const source = await paperSource(this.ea, kind, spec);
+    if (!source) {
       return null;
     }
-    return addPaperElement(this.ea, frameId, spec, svg);
-  }
-
-  private paperSvg(kind: PaperKind, width: number, height: number): string | null {
-    return buildPaperSvg(kind, width, height, PAPER_COLORS);
+    return addPaperElement(this.ea, frameId, spec, source);
   }
 
   async importPdf(file: TFile, numbers: readonly number[]): Promise<void> {
@@ -1101,9 +1176,7 @@ export class NotebookController {
     this.releaseContrast();
     this.root.remove();
     if (releaseViewport) {
-      try {
-        void applyViewport(this.api, null);
-      } catch {}
+      unlockViewport(this.api);
     }
     this.ea.destroy();
   }

@@ -70,8 +70,7 @@ const ICONS: Record<string, string> = {
   "panel-left": '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>',
   "gallery-vertical":
     '<path d="M3 2h18"/><rect width="18" height="12" x="3" y="6" rx="1"/><path d="M3 22h18"/>',
-  "book-open":
-    '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
+  "move-vertical": '<path d="M12 2v20"/><path d="m8 18 4 4 4-4"/><path d="m8 6 4-4 4 4"/>',
   "undo-2":
     '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/>',
   "redo-2":
@@ -318,7 +317,9 @@ function mountNotebook(shell: Shell, scene: Scene): void {
     },
     onChoosePageType(): void {
       const answer = window.prompt("Page type: plain, ruled, dotted or grid", state.paperLabel);
-      const choice = String(answer ?? "").trim().toLowerCase();
+      const choice = String(answer ?? "")
+        .trim()
+        .toLowerCase();
       if (choice === "plain" || choice === "ruled" || choice === "dotted" || choice === "grid") {
         state.paperLabel = `${choice.charAt(0).toUpperCase()}${choice.slice(1)}`;
         sync();
@@ -407,7 +408,6 @@ function setInvalidValues(form: HTMLElement): void {
   const field = (name: string): HTMLInputElement | HTMLSelectElement | null =>
     form.querySelector(`[data-field="${name}"]`)?.querySelector("input, select") ?? null;
   const values: Record<string, string> = {
-    folder: "",
     pageWidth: "12.5",
     pageHeight: "199",
     gap: "",
@@ -455,7 +455,6 @@ function render(): void {
   if (name === "settings") {
     openSettings(
       {
-        folder: "Excalidraw/Notebooks",
         pageWidth: 794,
         pageHeight: 1123,
         gap: 40,

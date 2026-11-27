@@ -52,12 +52,6 @@ interface FieldElements {
 
 const FIELDS: readonly FieldSpec[] = [
   {
-    key: "folder",
-    label: "Folder",
-    description: "Where new notebooks are created.",
-    kind: "text",
-  },
-  {
     key: "pageWidth",
     label: "Page width",
     description: "Width of new pages, in pixels.",
@@ -185,7 +179,6 @@ function collect(fields: readonly FieldElements[]): SettingsFormValues {
   const byKey = new Map(fields.map((field) => [field.key, field] as const));
   const text = (key: SettingsField): string => String(readInput(byKey.get(key)));
   return {
-    folder: text("folder"),
     pageWidth: text("pageWidth"),
     pageHeight: text("pageHeight"),
     gap: text("gap"),

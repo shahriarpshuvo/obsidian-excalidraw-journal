@@ -4,7 +4,6 @@ import type { NotebookSettings, PaperKind, ViewMode } from "../types";
 export { PAGE_GAP_RANGE, PAGE_SIZE_RANGE };
 
 export interface SettingsFormValues {
-  folder: string;
   pageWidth: string;
   pageHeight: string;
   gap: string;
@@ -33,26 +32,6 @@ export const VIEW_OPTIONS: readonly SettingsOption[] = [
   { value: "scroll", label: "Scrolling pages" },
 ];
 
-const FORBIDDEN = /[*":<>?|]/;
-const LINE_BREAK = /[\r\n]/;
-
-export function validateFolder(value: string): string | null {
-  const folder = value.trim();
-  if (folder === "") {
-    return "Enter a folder.";
-  }
-  if (folder.startsWith("/")) {
-    return "Use a folder inside the vault, without a leading slash.";
-  }
-  if (FORBIDDEN.test(folder) || LINE_BREAK.test(folder)) {
-    return 'Folder names cannot contain * " : < > ? | or line breaks.';
-  }
-  if (folder.split("/").some((part) => part.trim() === "")) {
-    return "Folder names cannot be empty.";
-  }
-  return null;
-}
-
 export function validateRange(
   value: string,
   range: { readonly min: number; readonly max: number },
@@ -74,7 +53,6 @@ export function validateRange(
 export function validateSettings(values: SettingsFormValues): SettingsErrors {
   const errors: SettingsErrors = {};
   const checks: ReadonlyArray<[SettingsField, string | null]> = [
-    ["folder", validateFolder(values.folder)],
     ["pageWidth", validateRange(values.pageWidth, PAGE_SIZE_RANGE)],
     ["pageHeight", validateRange(values.pageHeight, PAGE_SIZE_RANGE)],
     ["gap", validateRange(values.gap, PAGE_GAP_RANGE)],
@@ -95,7 +73,6 @@ export function parseNumber(value: string): number {
 
 export function parseSettings(values: SettingsFormValues): NotebookSettings {
   return {
-    folder: values.folder.trim(),
     pageWidth: parseNumber(values.pageWidth),
     pageHeight: parseNumber(values.pageHeight),
     gap: parseNumber(values.gap),
@@ -107,7 +84,6 @@ export function parseSettings(values: SettingsFormValues): NotebookSettings {
 
 export function settingsValues(settings: NotebookSettings): SettingsFormValues {
   return {
-    folder: settings.folder,
     pageWidth: Number.isFinite(settings.pageWidth) ? String(settings.pageWidth) : "",
     pageHeight: Number.isFinite(settings.pageHeight) ? String(settings.pageHeight) : "",
     gap: Number.isFinite(settings.gap) ? String(settings.gap) : "",
@@ -118,7 +94,6 @@ export function settingsValues(settings: NotebookSettings): SettingsFormValues {
 }
 
 export const FIELD_ORDER: readonly SettingsField[] = [
-  "folder",
   "pageWidth",
   "pageHeight",
   "gap",

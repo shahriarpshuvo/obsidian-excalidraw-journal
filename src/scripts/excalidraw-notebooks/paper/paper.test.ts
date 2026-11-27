@@ -45,8 +45,29 @@ function assertBalanced(svg: string): void {
   assert.deepEqual(open, []);
 }
 
-void test("plain paper and unusable input need no background", () => {
-  assert.equal(buildPaperSvg("plain", 794, 1123, light), null);
+void test("plain paper is a page with only its outline", () => {
+  const plain = buildPaperSvg("plain", 300, 400, light) ?? "";
+  assert.equal(
+    plain,
+    '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400" viewBox="0 0 300 400">' +
+      '<rect width="300" height="400" fill="#fffdf7"/>' +
+      '<rect x="0.5" y="0.5" width="299" height="399" fill="none" stroke="#b8c4d8" stroke-width="1" shape-rendering="crispEdges"/></svg>',
+  );
+});
+
+void test("every paper carries an outline as strong as its lines", () => {
+  for (const kind of ["plain", "ruled", "dotted", "grid"] as const) {
+    for (const colors of [light, dark]) {
+      const svg = buildPaperSvg(kind, 794, 1123, colors) ?? "";
+      const outline = `<rect x="0.5" y="0.5" width="793" height="1122" fill="none" stroke="${colors.line}" stroke-width="1" shape-rendering="crispEdges"/>`;
+      assert.equal(svg.endsWith(`${outline}</svg>`), true);
+    }
+  }
+  const ruled = buildPaperSvg("ruled", 794, 1123, light) ?? "";
+  assert.equal(ruled.includes(`stroke="${light.line}"`), true);
+});
+
+void test("an unknown kind and unusable sizes give no paper", () => {
   assert.equal(buildPaperSvg("graph" as PaperKind, 794, 1123, light), null);
   const sizes = [
     [0, 1123],
@@ -59,6 +80,7 @@ void test("plain paper and unusable input need no background", () => {
     assert.equal(buildPaperSvg("ruled", width, height, light), null);
     assert.equal(buildPaperSvg("dotted", width, height, dark), null);
     assert.equal(buildPaperSvg("grid", width, height, dark), null);
+    assert.equal(buildPaperSvg("plain", width, height, light), null);
   }
 });
 
@@ -91,7 +113,7 @@ void test("ruled paper draws one margin line at x 64 in the margin color", () =>
   const svg = buildPaperSvg("ruled", 794, 1123, light) ?? "";
   assert.ok(svg.includes(`${crispStart} stroke="#e3a5a5" d="M64.5 0v1123"/>`));
   assert.equal((svg.match(/#e3a5a5/g) ?? []).length, 1);
-  assert.equal((svg.match(/#b8c4d8/g) ?? []).length, 1);
+  assert.equal((svg.match(/#b8c4d8/g) ?? []).length, 2);
 });
 
 void test("ruled paper follows the page size and stops above a short page", () => {
@@ -130,7 +152,7 @@ void test("grid paper draws 20px lines centered inside the page edges", () => {
   assert.ok(xs.every((x, index) => x === 17.5 + index * 20));
   assert.ok(ys.every((y, index) => y === 11.5 + index * 20));
   assert.ok(svg.includes(`${crispStart} stroke="#3b4252" d="M17.5 0v1123`));
-  assert.equal((svg.match(/#3b4252/g) ?? []).length, 1);
+  assert.equal((svg.match(/#3b4252/g) ?? []).length, 2);
   assert.deepEqual(rest, []);
 });
 
@@ -144,8 +166,8 @@ void test("lattices stay on a 20px grid for other page sizes", () => {
   assert.deepEqual([dots.length, dots[0], dots.at(-1)], [12, [10, 15, 290], [10, 235, 290]]);
 });
 
-void test("pages too small for a cell keep only the background", () => {
-  const background = /^<svg [^>]*><rect [^>]*\/><\/svg>$/;
+void test("pages too small for a cell keep only the background and the outline", () => {
+  const background = /^<svg [^>]*><rect [^>]*\/><rect [^>]*\/><\/svg>$/;
   assert.match(buildPaperSvg("dotted", 19, 400, light) ?? "", background);
   assert.match(buildPaperSvg("grid", 19, 400, light) ?? "", background);
   assert.match(buildPaperSvg("grid", 400, 19, light) ?? "", background);

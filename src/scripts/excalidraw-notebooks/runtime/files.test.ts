@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TFile } from "obsidian";
-import type { NotebookSettings } from "../types";
-import { createNotebook, isNotebookFile, notebookFileName } from "./files";
+import {
+  createNotebook,
+  isNotebookFile,
+  newNotebookName,
+  notebookFileName,
+  notebookTheme,
+} from "./files";
 import type { FileVault } from "./files";
-
-function settingsWith(folder: string): NotebookSettings {
-  return { folder } as NotebookSettings;
-}
 
 class FakeVault implements FileVault {
   files = new Map<string, string>();
@@ -39,6 +40,7 @@ class FakeMaker {
   frames: Array<[number, number, number, number, string | undefined]> = [];
   createCalls: unknown[] = [];
   clears = 0;
+  canvas = { theme: "light", viewBackgroundColor: "#FFFFFF", gridSize: 0 };
 
   constructor(plugin: unknown) {
     this.plugin = plugin;
@@ -67,7 +69,10 @@ interface Harness {
   vault: FakeVault;
   folders: string[];
   workbenches(): FakeMaker[];
-  deps(): { app: { vault: FileVault }; window: Pick<Window, "ExcalidrawAutomate"> };
+  deps(): {
+    app: { vault: FileVault };
+    window: Pick<Window, "ExcalidrawAutomate" | "document">;
+  };
 }
 
 function harness(): Harness {
@@ -79,10 +84,10 @@ function harness(): Harness {
     vault.add(path);
   };
   const globalAutomation = new FakeMaker("global");
-  const host = { ExcalidrawAutomate: globalAutomation } as unknown as Pick<
-    Window,
-    "ExcalidrawAutomate"
-  >;
+  const host = {
+    ExcalidrawAutomate: globalAutomation,
+    document: { body: { className: "mod-macos theme-dark" } },
+  } as unknown as Pick<Window, "ExcalidrawAutomate" | "document">;
   return {
     vault,
     folders,
@@ -100,6 +105,19 @@ function harness(): Harness {
 async function addFirstPage(maker: ExcalidrawAutomate): Promise<void> {
   maker.addFrame(0, 0, 1191, 1684, "Page 1");
 }
+
+void test("a new notebook takes the theme Obsidian is showing", () => {
+  assert.equal(notebookTheme("mod-macos theme-dark is-frameless"), "dark");
+  assert.equal(notebookTheme("theme-dark"), "dark");
+  assert.equal(notebookTheme("mod-macos theme-light"), "light");
+  assert.equal(notebookTheme("theme-darker is-focused"), "light");
+  assert.equal(notebookTheme(""), "light");
+});
+
+void test("a new notebook is named after the moment it was created", () => {
+  assert.equal(newNotebookName(new Date(2026, 10, 27, 17, 40, 5)), "Notebook 2026-11-27 17.40.05");
+  assert.equal(newNotebookName(new Date(2026, 0, 3, 9, 2, 0)), "Notebook 2026-01-03 09.02.00");
+});
 
 void test("notebookFileName keeps an ordinary title as it is", () => {
   assert.equal(notebookFileName("Physics 101"), "Physics 101");
@@ -218,7 +236,7 @@ void test("createNotebook fills a fresh automation object and creates the drawin
   const expected = "Notebooks/Physics- 101.excalidraw.md";
   const file = await createNotebook(
     world.ea,
-    settingsWith("Notebooks"),
+    "Notebooks",
     "Physics: 101",
     addFirstPage,
     world.deps(),
@@ -229,6 +247,7 @@ void test("createNotebook fills a fresh automation object and creates the drawin
   assert.notEqual(maker, world.ea);
   assert.equal(maker?.plugin, (world.ea as unknown as { plugin: unknown }).plugin);
   assert.deepEqual(maker?.frames, [[0, 0, 1191, 1684, "Page 1"]]);
+  assert.equal(maker?.canvas.theme, "dark");
   assert.deepEqual(maker?.createCalls, [
     {
       exactPath: expected,
@@ -242,13 +261,7 @@ void test("createNotebook fills a fresh automation object and creates the drawin
 void test("createNotebook throws when the drawing file is missing after creation", async () => {
   const world = harness();
   FakeMaker.onCreate = null;
-  const request = createNotebook(
-    world.ea,
-    settingsWith("Notebooks"),
-    "Physics",
-    addFirstPage,
-    world.deps(),
-  );
+  const request = createNotebook(world.ea, "Notebooks", "Physics", addFirstPage, world.deps());
   await assert.rejects(
     request,
     /Notebook file was not created: Notebooks\/Physics\.excalidraw\.md/,
@@ -261,7 +274,7 @@ void test("createNotebook clears the automation object and skips creation when f
     throw new Error("paper failed");
   };
   await assert.rejects(
-    createNotebook(world.ea, settingsWith("Notebooks"), "Physics", failing, world.deps()),
+    createNotebook(world.ea, "Notebooks", "Physics", failing, world.deps()),
     /paper failed/,
   );
   const [maker] = world.workbenches();
@@ -272,13 +285,7 @@ void test("createNotebook clears the automation object and skips creation when f
 void test("createNotebook skips folder creation for a blank folder", async () => {
   const world = harness();
   const expected = "Notebook.excalidraw.md";
-  const file = await createNotebook(
-    world.ea,
-    settingsWith("  "),
-    "   ",
-    async () => {},
-    world.deps(),
-  );
+  const file = await createNotebook(world.ea, "  ", "   ", async () => {}, world.deps());
   assert.equal(file.path, expected);
   assert.deepEqual(world.folders, []);
 });
@@ -289,7 +296,7 @@ void test("createNotebook adds a number when a notebook with that name already e
   world.vault.add("Notebooks/Journal 2.excalidraw.md");
   const file = await createNotebook(
     world.ea,
-    settingsWith("/Notebooks/"),
+    "/Notebooks/",
     "Journal",
     async () => {},
     world.deps(),

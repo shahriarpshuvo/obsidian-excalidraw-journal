@@ -23,6 +23,15 @@ This repository ships one script: Obsidian Excalidraw Journal, in
 - Settings are loaded and saved through `runtime/settings.ts`.
 - The remembered paper is stored on the page frames (`customData`), never in the plugin
   settings, so it travels with the notebook file.
+- A notebook is a drawing whose front matter has `exn-notebook: true`. Nothing else marks
+  it. `runtime/convert.ts` turns a drawing into a notebook and back, and it waits for the
+  view to reload after the front matter changes.
+- A notebook opens at 100% zoom and is never auto-fitted. Navigation moves the view and
+  keeps the user's zoom. Scroll is locked to the page or the stack, zoom is not locked.
+- A new notebook takes the theme Obsidian is showing. Paper colors are picked so that the
+  same SVG file reads well in light mode and inverted in dark mode.
+- "New notebook" sits second in the file menu, right after Obsidian's "New note". The order
+  is set by moving the item inside the menu before it is shown, in `runtime/internal.ts`.
 
 ## Testing
 

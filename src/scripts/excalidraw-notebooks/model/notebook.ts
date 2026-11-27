@@ -30,7 +30,7 @@ interface Adoption {
 }
 
 const positionTolerance = 0.01;
-const paperKinds: readonly PaperKind[] = ["plain", "ruled", "dotted", "grid"];
+export const paperKinds: readonly PaperKind[] = ["plain", "ruled", "dotted", "grid"];
 const viewModes: readonly ViewMode[] = ["paged", "scroll"];
 
 export const PAGE_SIZE_RANGE = { min: 200, max: 10000 } as const;
@@ -38,7 +38,6 @@ export const PAGE_GAP_RANGE = { min: 0, max: 400 } as const;
 
 export function defaultSettings(): NotebookSettings {
   return {
-    folder: "Excalidraw/Notebooks",
     pageWidth: 794,
     pageHeight: 1123,
     gap: 40,
@@ -53,9 +52,7 @@ export function normalizeSettings(input?: Partial<NotebookSettings>): NotebookSe
   if (!input || typeof input !== "object") {
     return defaults;
   }
-  const folder = typeof input.folder === "string" ? input.folder.trim() : "";
   return {
-    folder: folder === "" ? defaults.folder : folder,
     pageWidth: pageSizeOr(input.pageWidth, defaults.pageWidth),
     pageHeight: pageSizeOr(input.pageHeight, defaults.pageHeight),
     gap: clamp(finiteOr(input.gap, defaults.gap), PAGE_GAP_RANGE.min, PAGE_GAP_RANGE.max),

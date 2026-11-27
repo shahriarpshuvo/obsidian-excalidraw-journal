@@ -96,11 +96,7 @@ export function touchElements(ea: ExcalidrawAutomate, ids: readonly string[]): P
   return editLive(ea, ids, () => {});
 }
 
-export function addPageFrame(
-  ea: ExcalidrawAutomate,
-  spec: FrameSpec,
-  origin?: PageOrigin,
-): string {
+export function addPageFrame(ea: ExcalidrawAutomate, spec: FrameSpec, origin?: PageOrigin): string {
   const id = ea.addFrame(spec.x, spec.y, spec.width, spec.height, spec.name);
   const marks: Record<string, string | number | boolean> = { [PAGE_MARK]: true };
   if (origin) {
@@ -119,10 +115,9 @@ export async function addPaperElement(
   ea: ExcalidrawAutomate,
   frameId: string,
   spec: FrameSpec,
-  svg: string,
+  source: string,
 ): Promise<string | null> {
-  const url = await ea.convertStringToDataURL(svg, "image/svg+xml");
-  const id = await ea.addImage(spec.x, spec.y, url);
+  const id = await ea.addImage(spec.x, spec.y, source);
   if (!id) {
     return null;
   }

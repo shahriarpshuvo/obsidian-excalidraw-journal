@@ -6,13 +6,19 @@ export interface PaperColors {
   margin: string;
 }
 
+export const NOTEBOOK_PAPER_COLORS: PaperColors = {
+  page: "#f3f1ea",
+  line: "#d8dbe0",
+  margin: "#e2b4b4",
+};
+
 const cellSize = 20;
 const ruledTop = 72;
 const ruledStep = 28;
 const marginX = 64;
 const dotDiameter = 2.2;
 const dotDash = "0.01 19.99";
-const patternKinds: readonly PaperKind[] = ["ruled", "dotted", "grid"];
+const paperKinds: readonly PaperKind[] = ["plain", "ruled", "dotted", "grid"];
 const crisp = 'fill="none" stroke-width="1" shape-rendering="crispEdges"';
 
 export function buildPaperSvg(
@@ -21,7 +27,7 @@ export function buildPaperSvg(
   height: number,
   colors: PaperColors,
 ): string | null {
-  if (!patternKinds.includes(kind) || !isSize(width) || !isSize(height)) {
+  if (!paperKinds.includes(kind) || !isSize(width) || !isSize(height)) {
     return null;
   }
   const opening = `<svg xmlns="http://www.w3.org/2000/svg" width="${num(width)}" height="${num(
@@ -30,7 +36,13 @@ export function buildPaperSvg(
   const background = `<rect width="${num(width)}" height="${num(height)}" fill="${attr(
     colors.page,
   )}"/>`;
-  return `${opening}${background}${pattern(kind, width, height, colors)}</svg>`;
+  return `${opening}${background}${pattern(kind, width, height, colors)}${outline(width, height, colors)}</svg>`;
+}
+
+function outline(width: number, height: number, colors: PaperColors): string {
+  return `<rect x="0.5" y="0.5" width="${num(width - 1)}" height="${num(
+    height - 1,
+  )}" fill="none" stroke="${attr(colors.line)}" stroke-width="1" shape-rendering="crispEdges"/>`;
 }
 
 function pattern(kind: PaperKind, width: number, height: number, colors: PaperColors): string {

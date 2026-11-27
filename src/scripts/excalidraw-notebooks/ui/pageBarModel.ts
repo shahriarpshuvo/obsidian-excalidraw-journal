@@ -54,7 +54,7 @@ export const PAGE_BAR_LABELS: PageBarLabels = {
 
 const VIEW_TOGGLE: Record<ViewMode, { icon: string; label: string }> = {
   paged: { icon: "gallery-vertical", label: "Switch to scrolling view" },
-  scroll: { icon: "book-open", label: "Switch to paged view" },
+  scroll: { icon: "move-vertical", label: "Switch to paged view" },
 };
 
 export const PAGE_BAR_ICONS = {

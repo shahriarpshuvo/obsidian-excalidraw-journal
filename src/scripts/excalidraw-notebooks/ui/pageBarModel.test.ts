@@ -50,12 +50,12 @@ void test("busy is passed through and reports itself", () => {
   assert.equal(model.indicator, "3 / 12");
 });
 
-void test("the view toggle names the view it switches to", () => {
+void test("the view toggle shows the current view and names the one it switches to", () => {
   const paged = pageBarModel(state({ viewMode: "paged" }));
   const scroll = pageBarModel(state({ viewMode: "scroll" }));
   assert.equal(paged.viewIcon, "gallery-vertical");
   assert.equal(paged.viewLabel, "Switch to scrolling view");
-  assert.equal(scroll.viewIcon, "book-open");
+  assert.equal(scroll.viewIcon, "move-vertical");
   assert.equal(scroll.viewLabel, "Switch to paged view");
 });
 
