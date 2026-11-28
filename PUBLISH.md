@@ -74,9 +74,14 @@ Scripts**. A script gets there through a pull request to
    feat(scripts): add Excalidraw Notebooks
    ```
 
-The branch `add-excalidraw-notebooks` on your fork already holds these changes. The
-pull request text is in [docs/script-store-pr.md](docs/script-store-pr.md). Open the pull
-request from the project folder with:
+The script was submitted on 28 November 2026 as
+[pull request 3078](https://github.com/zsviczian/obsidian-excalidraw-plugin/pull/3078). The
+pull request text is in [docs/script-store-pr.md](docs/script-store-pr.md).
+
+For a later version, while that pull request is open, update the branch
+`add-excalidraw-notebooks` on your fork of the plugin repository with the new build, refresh
+the two `mtime` values in `ea-scripts/directory-info.json`, and push. Once the script is
+merged, open a new pull request the same way and refresh the existing `mtime` values.
 
 ```sh
 gh pr create --repo zsviczian/obsidian-excalidraw-plugin --base master --head shahriarpshuvo:add-excalidraw-notebooks --title "feat(scripts): add Excalidraw Notebooks" --body-file docs/script-store-pr.md
